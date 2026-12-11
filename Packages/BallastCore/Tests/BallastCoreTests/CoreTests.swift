@@ -176,3 +176,44 @@ private func at(_ string: String) -> Date { ISO8601.parse(string)! }
             Totals.budgetSeconds(budget, entries: entries, projects: [mine, other], day: paris, now: now) == 3 * 3600)
     }
 }
+
+@Suite struct CalendarTests {
+    private func entry(_ start: String, hours: Double) -> TimeEntry {
+        TimeEntry(projectId: UUID(), startedAt: at(start), endedAt: at(start).addingTimeInterval(hours * 3600))
+    }
+
+    @Test func overlappingSessionsShareTheirClusterWidth() {
+        let first = entry("2026-12-07T08:00:00Z", hours: 2)
+        let second = entry("2026-12-07T09:00:00Z", hours: 2)
+        let third = entry("2026-12-07T11:00:00Z", hours: 1)
+        let slots = CalendarLayout.slots(for: [third, first, second], now: .now)
+        #expect(slots.map(\.columns) == [2, 2, 1])
+        #expect(slots.map(\.column) == [0, 1, 0])
+    }
+
+    @Test func movesSnapToQuarterHoursAndKeepAMinimumLength() {
+        let session = entry("2026-12-07T09:00:00Z", hours: 1)
+        let move = CalendarMove(dx: 290, dy: 37, hourHeight: 60, dayWidth: 140, resizing: false)
+        #expect(move == CalendarMove(minutes: 30, days: 2))
+        let moved = move.applied(to: session, calendar: paris.calendar)
+        #expect(moved.startedAt == at("2026-12-09T09:30:00Z"))
+        #expect(moved.seconds() == 3600)
+        let shrunk = CalendarMove(dx: 400, dy: -200, hourHeight: 60, dayWidth: 140, resizing: true)
+        #expect(shrunk.days == 0)
+        #expect(shrunk.applied(to: session, calendar: paris.calendar).seconds() == CalendarMove.minimumDuration)
+    }
+
+    @Test func aMoveAcrossDaylightSavingKeepsTheTimeOfDay() {
+        // Saturday 28 March 2026, 10:00 in Paris (UTC+1), moved a day later lands at 10:00 UTC+2.
+        let session = entry("2026-03-28T09:00:00Z", hours: 1)
+        let moved = CalendarMove(minutes: 0, days: 1).applied(to: session, calendar: paris.calendar)
+        #expect(moved.startedAt == at("2026-03-29T08:00:00Z"))
+    }
+
+    @Test func drawingSnapsToQuarterHoursInEitherDirection() {
+        #expect(CalendarLayout.drawnRange(fromY: 545, toY: 638, hourHeight: 60) == 540...645)
+        #expect(CalendarLayout.drawnRange(fromY: 638, toY: 545, hourHeight: 60) == 540...645)
+        #expect(CalendarLayout.drawnRange(fromY: 600, toY: 603, hourHeight: 60) == 600...615)
+        #expect(CalendarLayout.drawnRange(fromY: 1430, toY: 1500, hourHeight: 60) == 1425...1440)
+    }
+}

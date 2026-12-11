@@ -6,6 +6,7 @@ struct MenuBarPanel: View {
     @Bindable var model: AppModel
     @Bindable var activity: ActivityCenter
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -54,6 +55,13 @@ struct MenuBarPanel: View {
     private var footer: some View {
         VStack(spacing: 0) {
             if model.account != nil {
+                MenuRow {
+                    model.showCalendarWeek(0)
+                    openWindow(id: "calendar")
+                    NSApp.activate()
+                } label: {
+                    Text("Week calendar")
+                }
                 MenuRow {
                     model.openWeb()
                 } label: {

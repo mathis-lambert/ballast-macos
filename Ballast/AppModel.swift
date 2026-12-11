@@ -31,6 +31,12 @@ final class AppModel {
     /// Live sessions of the current week (working days, Monday first).
     private(set) var week: [TimeEntry] = []
     private(set) var recent: [TimeEntry] = []
+    /// Any day of the week the calendar window shows.
+    var calendarAnchor = Date.now {
+        didSet { loadCalendar() }
+    }
+    /// Sessions overlapping the calendar's week, deleted ones left out.
+    private(set) var calendarEntries: [TimeEntry] = []
     private(set) var budgets: [BudgetUsage] = []
     private(set) var unbilled: [Totals.Unbilled] = []
     private(set) var overwritten: [Overwritten] = []
@@ -159,6 +165,35 @@ final class AppModel {
     func save(_ entry: TimeEntry) { perform { try store.save(entry) } }
     func delete(_ entry: TimeEntry) { perform { try store.delete(entry.id) } }
 
+    /// Applies a drag in the calendar. Billed and running sessions don't move, and none moves into the future.
+    func move(_ entry: TimeEntry, _ move: CalendarMove) {
+        guard !entry.isBilled, !entry.isRunning, !move.isNone else { return }
+        let moved = move.applied(to: entry, calendar: workingDay.calendar)
+        guard let end = moved.endedAt, end <= .now.addingTimeInterval(60) else {
+            lastError = String(localized: "A session can’t be in the future.")
+            return
+        }
+        save(moved)
+    }
+
+    // MARK: Calendar
+
+    var calendarWeek: DateInterval { workingDay.week(containing: calendarAnchor) }
+    var calendarDays: [DateInterval] {
+        workingDay.days(ofWeekContaining: calendarAnchor).map { workingDay.interval(containing: $0) }
+    }
+    func showCalendarWeek(_ offset: Int) {
+        if offset == 0 {
+            calendarAnchor = .now
+        } else if let next = workingDay.calendar.date(byAdding: .day, value: 7 * offset, to: calendarAnchor) {
+            calendarAnchor = next
+        }
+    }
+    private func loadCalendar() {
+        let week = calendarWeek
+        calendarEntries = (try? store.entries(in: week)) ?? []
+    }
+
     func rename(_ entry: TimeEntry, _ title: String) {
         var entry = entry
         entry.title = title
@@ -249,6 +284,7 @@ final class AppModel {
             recentForBudgets = try store.entries(
                 in: DateInterval(start: .now.addingTimeInterval(-100 * 86_400), end: .now.addingTimeInterval(86_400)))
             recent = Array(recentForBudgets.reversed().prefix(50))
+            loadCalendar()
             budgets = store.meta("budgets") ?? []
             unbilled = Totals.unbilled(entries: try store.allLiveEntries(), projects: projects)
             overwritten = try store.overwritten()
@@ -260,6 +296,9 @@ final class AppModel {
         }
         now = .now
     }
+
+    /// Moves the clock the views read; the calendar calls it once a minute while it is open.
+    func tick() { now = .now }
 
     private func startTicker() {
         ticker = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in

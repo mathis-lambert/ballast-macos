@@ -36,6 +36,14 @@ struct BallastApp: App {
         }
         .menuBarExtraStyle(.window)
 
+        Window("Calendar", id: "calendar") {
+            CalendarView(model: model)
+                .tint(Theme.accent)
+                .frame(minWidth: 760, minHeight: 480)
+        }
+        .defaultSize(width: 1040, height: 720)
+        .windowToolbarStyle(.unified)
+
         Settings {
             SettingsView(model: model, activity: activity, updater: updater).tint(Theme.accent)
         }

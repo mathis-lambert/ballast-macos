@@ -15,17 +15,26 @@
                         render(
                             MenuBarPanel(model: model, activity: activity), appearance: appearance,
                             to: "\(dir)/panel-\(name).png")
+                        render(
+                            CalendarView(model: model), appearance: appearance, to: "\(dir)/calendar-\(name).png",
+                            size: NSSize(width: 1040, height: 640))
+                        render(
+                            EntryEditor(model: model, request: EntryEditorRequest(entry: model.calendarEntries.last)),
+                            appearance: appearance, to: "\(dir)/editor-\(name).png")
                     }
                 }
             }
         }
 
-        static func render(_ view: some View, appearance: NSAppearance.Name, to path: String) {
+        static func render(
+            _ view: some View, appearance: NSAppearance.Name, to path: String, size fixed: NSSize? = nil
+        ) {
             let host = NSHostingView(
                 rootView: view.tint(Theme.accent).background(Color(nsColor: .windowBackgroundColor)))
             host.appearance = NSAppearance(named: appearance)
             host.safeAreaRegions = []
-            let size = host.fittingSize
+            let size = fixed ?? host.fittingSize
+            host.frame = NSRect(origin: .zero, size: size)
             let window = NSWindow(
                 contentRect: NSRect(x: -10_000, y: -10_000, width: size.width, height: size.height),
                 styleMask: .borderless,
