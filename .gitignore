@@ -1,0 +1,21 @@
+# Build output
+.build/
+.swiftpm/
+DerivedData/
+build/
+artifacts/
+*.xcuserstate
+xcuserdata/
+Packages/BallastCore/Package.resolved
+
+# Secrets and local settings
+.env
+.env.*
+*.p8
+*.p12
+.claude/settings.local.json
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/
