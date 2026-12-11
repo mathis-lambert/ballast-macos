@@ -1,0 +1,81 @@
+name: macOS releases
+# Tag-driven, as in Timeit: v1.2.3 (stable), v1.2.3-beta.N (beta), or a nightly from main. Produces a signed,
+# notarised and stapled app and disk image, the Sparkle signature of the update archive and a draft GitHub
+# release. Publishing the appcast is left out until the update site is chosen (see README).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ballast-macos-distribution
+  cancel-in-progress: false
+jobs:
+  distribute:
+    runs-on: macos-26
+    timeout-minutes: 100
+    environment: PROD
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ vars.APPLE_API_ISSUER_ID }}
+      SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+      BALLAST_FEED_URL: ${{ vars.BALLAST_FEED_URL }}
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select the release tag
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then tag="$GITHUB_REF_NAME"; else tag="nightly-$(git rev-parse HEAD)"; fi
+          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$ || "$tag" =~ ^nightly-[0-9a-f]{40}$ ]]
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+      - name: Check the source
+        run: |
+          swift format lint --recursive Ballast Packages/BallastCore/Sources Packages/BallastCore/Tests
+          swift test --package-path Packages/BallastCore
+          bash -n scripts/*.sh
+      - name: Import Apple signing credentials
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$CERTIFICATE" && test -n "$API_PRIVATE_KEY" && test -n "$SPARKLE_PRIVATE_KEY" && test -n "$BALLAST_FEED_URL"
+          umask 077
+          printf '%s' "$SPARKLE_PRIVATE_KEY" > "$RUNNER_TEMP/sparkle-key"
+          printf '%s' "$API_PRIVATE_KEY" > "$RUNNER_TEMP/notary.p8"
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 32)
+          echo "::add-mask::$password"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/signing.p12" -P "$CERTIFICATE_PASSWORD" -t cert -f pkcs12 -k "$keychain" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          rm "$RUNNER_TEMP/signing.p12"
+          { echo "SPARKLE_PRIVATE_KEY_FILE=$RUNNER_TEMP/sparkle-key"; echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/notary.p8"; echo "SIGNING_KEYCHAIN=$keychain"; } >> "$GITHUB_ENV"
+      - name: Sign and notarise the universal app and installer
+        id: package
+        run: bash scripts/distribute.sh
+      - name: Draft the GitHub release
+        env:
+          OUTPUT: ${{ steps.package.outputs.output }}
+          CHANNEL: ${{ steps.package.outputs.channel }}
+        run: |
+          set -euo pipefail
+          args=(--draft --title "Ballast for Mac $RELEASE_TAG" --generate-notes)
+          if [[ "$CHANNEL" != stable ]]; then args+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" "${args[@]}" \
+            "$OUTPUT/Ballast-$RELEASE_TAG.zip" "$OUTPUT/Ballast-$RELEASE_TAG.dmg" "$OUTPUT/Ballast-$RELEASE_TAG.dSYM.zip" \
+            "$OUTPUT/Ballast-$RELEASE_TAG.zip.sparkle" "$OUTPUT/SHA256SUMS"

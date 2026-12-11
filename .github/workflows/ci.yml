@@ -1,0 +1,16 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  macos:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core tests
+        run: swift test --package-path Packages/BallastCore
+      - name: Format
+        run: swift format lint --recursive Ballast Packages/BallastCore/Sources Packages/BallastCore/Tests
+      - name: Build the app
+        run: bash scripts/build.sh
