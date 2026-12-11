@@ -25,18 +25,24 @@ final class FakeServer: Transport, @unchecked Sendable {
         let path = url.path.replacingOccurrences(of: "/api/v1/", with: "")
         let method = request.httpMethod ?? "GET"
         requests.append("\(method) \(path)")
-        let ifMatch = request.value(forHTTPHeaderField: "If-Match").flatMap { Int($0.replacingOccurrences(of: "\"", with: "")) }
+        let ifMatch = request.value(forHTTPHeaderField: "If-Match").flatMap {
+            Int($0.replacingOccurrences(of: "\"", with: ""))
+        }
 
         if path == "time/changes" {
-            let since = Int64(URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "since" }!.value!)!
+            let since = Int64(
+                URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "since" }!
+                    .value!)!
             let page = ChangePage(
-                projects: projects.filter { $0.seq > since }, entries: entries.values.filter { $0.seq > since }.sorted { $0.seq < $1.seq },
+                projects: projects.filter { $0.seq > since },
+                entries: entries.values.filter { $0.seq > since }.sorted { $0.seq < $1.seq },
                 cursor: max(since, ([seq] + []).max()!), more: false)
             return ok(page)
         }
         if path == "clients" { return ok(clients) }
         if path == "time/budgets" { return ok([BudgetUsage]()) }
-        guard path.hasPrefix("time/entries/"), let id = UUID(uuidString: String(path.dropFirst("time/entries/".count))) else {
+        guard path.hasPrefix("time/entries/"), let id = UUID(uuidString: String(path.dropFirst("time/entries/".count)))
+        else {
             return status(404)
         }
         switch method {
@@ -130,16 +136,17 @@ private struct Wrap<V: Encodable>: Encodable { var data: V }
 
 final class MemoryTokens: TokenStore, @unchecked Sendable {
     var tokens: OAuth.Tokens? = OAuth.Tokens(
-        accessToken: "ballast_oat_test", refreshToken: "ballast_ort_test", expiresAt: .distantFuture, scope: "read write")
+        accessToken: "ballast_oat_test", refreshToken: "ballast_ort_test", expiresAt: .distantFuture,
+        scope: "read write")
     func load() -> OAuth.Tokens? { tokens }
     func save(_ tokens: OAuth.Tokens?) { self.tokens = tokens }
 }
 
 func makeEngine(_ server: FakeServer, store: LocalStore) -> SyncEngine {
     let metadata = OAuth.Metadata(
-        issuer: "http://fake", authorization_endpoint: "http://fake/oauth/authorize",
-        token_endpoint: "http://fake/oauth/token", registration_endpoint: "http://fake/oauth/register",
-        revocation_endpoint: nil)
+        issuer: "http://fake", authorizationEndpoint: "http://fake/oauth/authorize",
+        tokenEndpoint: "http://fake/oauth/token", registrationEndpoint: "http://fake/oauth/register",
+        revocationEndpoint: nil)
     let account = OAuth.Account(issuer: URL(string: "http://fake")!, clientId: "ballast_client_x", metadata: metadata)
     let auth = AuthSession(account: account, store: MemoryTokens(), transport: server)
     return SyncEngine(store: store, api: BallastAPI(base: URL(string: "http://fake")!, auth: auth, transport: server))

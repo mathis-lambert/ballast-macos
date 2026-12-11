@@ -3,7 +3,9 @@ import Foundation
 /// Readings over the local mirror, so they stay right offline and include the running timer.
 public enum Totals {
     /// Seconds per working day over `days` (working-day starts).
-    public static func seconds(byDay days: [Date], entries: [TimeEntry], day: WorkingDay, now: Date = .now) -> [TimeInterval] {
+    public static func seconds(byDay days: [Date], entries: [TimeEntry], day: WorkingDay, now: Date = .now)
+        -> [TimeInterval]
+    {
         let keys = days.map(day.day(of:))
         var result = Array(repeating: TimeInterval(0), count: days.count)
         for entry in entries where entry.deletedAt == nil {
@@ -26,12 +28,15 @@ public enum Totals {
     public static func unbilled(entries: [TimeEntry], projects: [Project]) -> [Unbilled] {
         let clientOf = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0.clientId) })
         var byClient: [UUID: Unbilled] = [:]
-        for entry in entries where entry.deletedAt == nil && entry.endedAt != nil && entry.billable && entry.invoiceId == nil {
+        for entry in entries
+        where entry.deletedAt == nil && entry.endedAt != nil && entry.billable && entry.invoiceId == nil {
             guard let client = clientOf[entry.projectId] else { continue }
             var row = byClient[client] ?? Unbilled(clientId: client, seconds: 0, value: [:], complete: true)
             let seconds = entry.seconds()
             row.seconds += seconds
-            if let rate = Decimal(string: entry.hourlyRate, locale: Locale(identifier: "en_US_POSIX")), !entry.currency.isEmpty {
+            if let rate = Decimal(string: entry.hourlyRate, locale: Locale(identifier: "en_US_POSIX")),
+                !entry.currency.isEmpty
+            {
                 row.value[entry.currency, default: 0] += (Decimal(seconds) / 3600 * rate).rounded(2)
             } else {
                 row.complete = false

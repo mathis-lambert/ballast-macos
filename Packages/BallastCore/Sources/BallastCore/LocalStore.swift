@@ -68,7 +68,8 @@ public final class LocalStore: Sendable {
     public init(path: String? = nil) throws {
         var configuration = Configuration()
         configuration.foreignKeysEnabled = true
-        db = try path.map { try DatabaseQueue(path: $0, configuration: configuration) }
+        db =
+            try path.map { try DatabaseQueue(path: $0, configuration: configuration) }
             ?? DatabaseQueue(configuration: configuration)
         try Self.migrator.migrate(db)
     }
@@ -383,7 +384,8 @@ public final class LocalStore: Sendable {
 
     /// The server's version stands: every queued edit of the session is dropped and the local version kept for
     /// restore. `server` nil: the session no longer exists there.
-    public func yield(_ entryId: UUID, to server: TimeEntry?, reason: Overwritten.Reason, message: String? = nil) throws {
+    public func yield(_ entryId: UUID, to server: TimeEntry?, reason: Overwritten.Reason, message: String? = nil) throws
+    {
         try db.write { db in
             try OutboxOp.filter(Column("entryId") == entryId).deleteAll(db)
             if var local = try TimeEntry.fetchOne(db, key: entryId) {

@@ -16,7 +16,9 @@ public struct WorkingDay: Sendable {
 
     /// The civil day (`YYYY-MM-DD`) a session started at `date` belongs to.
     public func day(of date: Date) -> String {
-        Self.civil(calendar.dateComponents([.year, .month, .day], from: date.addingTimeInterval(-Double(Self.startHour) * 3600)))
+        Self.civil(
+            calendar.dateComponents(
+                [.year, .month, .day], from: date.addingTimeInterval(-Double(Self.startHour) * 3600)))
     }
 
     /// The instant the working day `day` starts (05:00 local).

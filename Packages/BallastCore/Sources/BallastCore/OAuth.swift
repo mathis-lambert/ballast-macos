@@ -10,10 +10,29 @@ public enum OAuth {
 
     public struct Metadata: Codable, Sendable, Equatable {
         public var issuer: String
-        public var authorization_endpoint: String
-        public var token_endpoint: String
-        public var registration_endpoint: String
-        public var revocation_endpoint: String?
+        public var authorizationEndpoint: String
+        public var tokenEndpoint: String
+        public var registrationEndpoint: String
+        public var revocationEndpoint: String?
+
+        public init(
+            issuer: String, authorizationEndpoint: String, tokenEndpoint: String, registrationEndpoint: String,
+            revocationEndpoint: String? = nil
+        ) {
+            self.issuer = issuer
+            self.authorizationEndpoint = authorizationEndpoint
+            self.tokenEndpoint = tokenEndpoint
+            self.registrationEndpoint = registrationEndpoint
+            self.revocationEndpoint = revocationEndpoint
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case issuer
+            case authorizationEndpoint = "authorization_endpoint"
+            case tokenEndpoint = "token_endpoint"
+            case registrationEndpoint = "registration_endpoint"
+            case revocationEndpoint = "revocation_endpoint"
+        }
     }
 
     /// The token pair, kept in the Keychain.
@@ -33,10 +52,14 @@ public enum OAuth {
     /// Where the app is signed in: the server's issuer and the client id it registered there.
     public struct Account: Codable, Sendable, Equatable {
         public var issuer: URL
+        /// The address the user entered, where the app sends API requests. The same as the issuer in
+        /// production; may differ behind a proxy whose public URL the server knows as `APP_URL`.
+        public var server: URL
         public var clientId: String
         public var metadata: Metadata
-        public init(issuer: URL, clientId: String, metadata: Metadata) {
+        public init(issuer: URL, server: URL? = nil, clientId: String, metadata: Metadata) {
             self.issuer = issuer
+            self.server = server ?? issuer
             self.clientId = clientId
             self.metadata = metadata
         }
@@ -102,24 +125,27 @@ public enum OAuth {
 
     /// Dynamic client registration (RFC 7591). The server forgets registrations that never get a token.
     public static func register(_ metadata: Metadata, transport: Transport) async throws -> String {
-        var request = URLRequest(url: URL(string: metadata.registration_endpoint)!)
+        var request = URLRequest(url: URL(string: metadata.registrationEndpoint)!)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "client_name": clientName, "redirect_uris": [redirectURI],
         ])
         let (data, response) = try await BallastAPI.perform(request, transport)
-        struct Registered: Decodable { var client_id: String }
+        struct Registered: Decodable {
+            var clientId: String
+            enum CodingKeys: String, CodingKey { case clientId = "client_id" }
+        }
         guard (200..<300).contains(response.statusCode),
             let registered = try? JSONDecoder().decode(Registered.self, from: data)
         else { throw Failure.registrationRefused(oauthError(data)) }
-        return registered.client_id
+        return registered.clientId
     }
 
     public static func begin(_ account: Account) -> Pending {
         let verifier = randomURLSafe(bytes: 48)
         let state = randomURLSafe(bytes: 24)
-        var components = URLComponents(string: account.metadata.authorization_endpoint)!
+        var components = URLComponents(string: account.metadata.authorizationEndpoint)!
         components.queryItems = [
             .init(name: "response_type", value: "code"),
             .init(name: "client_id", value: account.clientId),
@@ -159,7 +185,7 @@ public enum OAuth {
     }
 
     public static func revoke(_ account: Account, _ tokens: Tokens, transport: Transport) async {
-        guard let endpoint = account.metadata.revocation_endpoint.flatMap(URL.init(string:)) else { return }
+        guard let endpoint = account.metadata.revocationEndpoint.flatMap(URL.init(string:)) else { return }
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -168,24 +194,32 @@ public enum OAuth {
     }
 
     static func token(_ account: Account, form: [String: String], transport: Transport) async throws -> Tokens {
-        var request = URLRequest(url: URL(string: account.metadata.token_endpoint)!)
+        var request = URLRequest(url: URL(string: account.metadata.tokenEndpoint)!)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = formBody(form)
         let (data, response) = try await BallastAPI.perform(request, transport)
-        if response.statusCode == 429 || response.statusCode >= 500 { throw APIError.unavailable(status: response.statusCode) }
+        if response.statusCode == 429 || response.statusCode >= 500 {
+            throw APIError.unavailable(status: response.statusCode)
+        }
         struct Answer: Decodable {
-            var access_token: String
-            var refresh_token: String
-            var expires_in: Double
+            var accessToken: String
+            var refreshToken: String
+            var expiresIn: Double
             var scope: String?
+            enum CodingKeys: String, CodingKey {
+                case accessToken = "access_token"
+                case refreshToken = "refresh_token"
+                case expiresIn = "expires_in"
+                case scope
+            }
         }
         guard response.statusCode == 200, let answer = try? JSONDecoder().decode(Answer.self, from: data) else {
             throw Failure.tokenRefused(oauthError(data))
         }
         return Tokens(
-            accessToken: answer.access_token, refreshToken: answer.refresh_token,
-            expiresAt: Date.now.addingTimeInterval(answer.expires_in), scope: answer.scope ?? scopes)
+            accessToken: answer.accessToken, refreshToken: answer.refreshToken,
+            expiresAt: Date.now.addingTimeInterval(answer.expiresIn), scope: answer.scope ?? scopes)
     }
 
     // MARK: Helpers
@@ -216,10 +250,14 @@ public enum OAuth {
     static func oauthError(_ data: Data) -> String {
         struct Body: Decodable {
             var error: String?
-            var error_description: String?
+            var description: String?
+            enum CodingKeys: String, CodingKey {
+                case error
+                case description = "error_description"
+            }
         }
         let body = try? JSONDecoder().decode(Body.self, from: data)
-        return body?.error_description ?? body?.error ?? ""
+        return body?.description ?? body?.error ?? ""
     }
 }
 

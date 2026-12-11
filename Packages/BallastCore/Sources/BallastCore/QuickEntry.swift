@@ -40,7 +40,8 @@ public struct QuickEntry: Sendable, Equatable {
             return true
         }
 
-        let (projectId, remaining) = matchProject(words, projects: projects.filter { !$0.archived }, clients: clients, recent: recent)
+        let (projectId, remaining) = matchProject(
+            words, projects: projects.filter { !$0.archived }, clients: clients, recent: recent)
         let title = remaining.joined(separator: " ")
 
         var interval: DateInterval?
@@ -95,7 +96,7 @@ public struct QuickEntry: Sendable, Equatable {
         return nil
     }
 
-    static func matchProject(_ words: [String], projects: [Project], clients: [Client], recent: [TimeEntry])
+    public static func matchProject(_ words: [String], projects: [Project], clients: [Client], recent: [TimeEntry])
         -> (UUID?, [String])
     {
         let normalized = words.map(normalize)
@@ -143,7 +144,8 @@ public struct QuickEntry: Sendable, Equatable {
 
     static func find(_ needle: [String], in haystack: [String]) -> Int? {
         guard !needle.isEmpty, needle.count <= haystack.count else { return nil }
-        for start in 0...(haystack.count - needle.count) where Array(haystack[start..<(start + needle.count)]) == needle {
+        for start in 0...(haystack.count - needle.count) where Array(haystack[start..<(start + needle.count)]) == needle
+        {
             return start
         }
         return nil

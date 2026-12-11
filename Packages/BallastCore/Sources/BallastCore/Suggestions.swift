@@ -52,7 +52,7 @@ public struct Suggestion: Codable, Sendable, Hashable, Identifiable, FetchableRe
 
 /// A line of "what was observed", listed in Settings and clearable. Never content: no window titles, no
 /// keystrokes, no URLs; only that a source looked and what it found in summary.
-public struct Observation: Codable, Sendable, Hashable, Identifiable, FetchableRecord, PersistableRecord {
+public struct ObservedActivity: Codable, Sendable, Hashable, Identifiable, FetchableRecord, PersistableRecord {
     public var id: Int64?
     public var source: ActivitySource
     public var at: Date
@@ -85,7 +85,7 @@ extension LocalStore {
         _ = try db.write { db in try Suggestion.filter(key: id).updateAll(db, Column("state").set(to: state.rawValue)) }
     }
 
-    public func observe(_ observation: Observation) throws {
+    public func observe(_ observation: ObservedActivity) throws {
         try db.write { db in
             var observation = observation
             try observation.insert(db)
@@ -95,18 +95,19 @@ extension LocalStore {
         }
     }
 
-    public func observations() throws -> [Observation] {
-        try db.read { try Observation.order(Column("id").desc).fetchAll($0) }
+    public func observations() throws -> [ObservedActivity] {
+        try db.read { try ObservedActivity.order(Column("id").desc).fetchAll($0) }
     }
 
     /// Clears the observed log and every suggestion not accepted (one source, or all).
     public func clearActivity(_ source: ActivitySource? = nil) throws {
         try db.write { db in
             if let source {
-                try Observation.filter(Column("source") == source.rawValue).deleteAll(db)
-                try Suggestion.filter(Column("source") == source.rawValue && Column("state") != "accepted").deleteAll(db)
+                try ObservedActivity.filter(Column("source") == source.rawValue).deleteAll(db)
+                try Suggestion.filter(Column("source") == source.rawValue && Column("state") != "accepted").deleteAll(
+                    db)
             } else {
-                try Observation.deleteAll(db)
+                try ObservedActivity.deleteAll(db)
                 try Suggestion.filter(Column("state") != "accepted").deleteAll(db)
             }
         }
@@ -116,14 +117,17 @@ extension LocalStore {
 /// The pure rules behind suggestions.
 public enum Detect {
     /// Parts of `interval` that no session covers, at least `minimum` long.
-    public static func uncovered(_ interval: DateInterval, by entries: [TimeEntry], minimum: TimeInterval = 15 * 60, now: Date = .now)
+    public static func uncovered(
+        _ interval: DateInterval, by entries: [TimeEntry], minimum: TimeInterval = 15 * 60, now: Date = .now
+    )
         -> [DateInterval]
     {
         var pieces = [interval]
         for entry in entries where entry.deletedAt == nil {
             let covered = DateInterval(start: entry.startedAt, end: max(entry.startedAt, entry.endedAt ?? now))
             pieces = pieces.flatMap { piece -> [DateInterval] in
-                guard piece.intersects(covered), let overlap = piece.intersection(with: covered), overlap.duration > 0 else {
+                guard piece.intersects(covered), let overlap = piece.intersection(with: covered), overlap.duration > 0
+                else {
                     return [piece]
                 }
                 var rest: [DateInterval] = []
