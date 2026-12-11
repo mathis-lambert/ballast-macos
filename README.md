@@ -9,6 +9,8 @@ app: the daily actions, done faster than anywhere else.
   timer starts. Read on the Mac, so it works offline.
 - **Today and this week**, the **budget** of the running contract (Hybird 32 / 40 h, 9 days left) and what is **not
   invoiced** yet, per client.
+- **Week calendar** (Timeit's): the week's sessions on Ballast's working day, 05:00 to 05:00. Drag on empty space to
+  add a session, drag a session to move it, its bottom edge to resize it, click it to edit. Billed sessions stay put.
 - **Sign in with Ballast**: type your server's address (or open a `ballast://connect?server=…` link), approve the Mac in
   the browser. OAuth 2.1 with PKCE against your own server; tokens in the Keychain.
 - **Offline first**: a local SQLite mirror and an outbox of edits, replayed in order when the server answers again.
@@ -18,7 +20,7 @@ app: the daily actions, done faster than anywhere else.
   timers that run unusually long, calendar events and commits with no session. Only accepted suggestions reach the
   server. Never screenshots, keystrokes, window titles or browsing history.
 
-macOS 26 or later. Swift 6, SwiftUI and AppKit.
+In English and French. macOS 26 or later. Swift 6, SwiftUI and AppKit.
 
 ## Build and run
 
@@ -37,7 +39,7 @@ Debug builds read a few environment variables, for testing against a local serve
 | `BALLAST_DATABASE` | path of the SQLite mirror (default `~/Library/Application Support/Ballast/ballast.sqlite`) |
 | `BALLAST_TOKEN_FILE` | keep tokens in this file (mode 600) instead of the Keychain: ad-hoc signed builds change identity on every build, and the Keychain asks again each time |
 | `BALLAST_AUTH_URL_FILE` | write the authorization URL there instead of opening the browser |
-| `BALLAST_SNAPSHOT_DIR` | render the menu-bar panel (light and dark) to PNG files there every few seconds |
+| `BALLAST_SNAPSHOT_DIR` | render the menu-bar panel, the week calendar and the session editor (light and dark) to PNG files there every few seconds |
 
 ## Release
 

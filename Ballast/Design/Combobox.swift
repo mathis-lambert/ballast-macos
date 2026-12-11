@@ -18,8 +18,8 @@ struct ComboboxOption<ID: Hashable>: Identifiable {
 struct Combobox<ID: Hashable>: View {
     let options: [ComboboxOption<ID>]
     @Binding var selection: ID?
-    var placeholder = "Choose…"
-    var searchPrompt = "Search…"
+    var placeholder = String(localized: "Choose…")
+    var searchPrompt = String(localized: "Search…")
     var large = false
     var create: ((String) -> Void)? = nil
     @State private var open = false

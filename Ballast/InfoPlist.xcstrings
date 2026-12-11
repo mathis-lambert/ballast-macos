@@ -1,0 +1,16 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSCalendarsFullAccessUsageDescription": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ballast propose les événements du calendrier sans session à leur heure. Les heures et titres restent sur ce Mac ; seules les suggestions acceptées sont enregistrées."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

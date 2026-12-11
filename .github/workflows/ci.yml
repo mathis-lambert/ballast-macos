@@ -14,3 +14,5 @@ jobs:
         run: swift format lint --recursive Ballast Packages/BallastCore/Sources Packages/BallastCore/Tests
       - name: Build the app
         run: bash scripts/build.sh
+      - name: French strings
+        run: python3 scripts/check-strings.py
