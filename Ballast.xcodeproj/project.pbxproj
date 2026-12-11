@@ -1,0 +1,315 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		BA11A5000000000000000001 /* BallastCore in Frameworks */ = {isa = PBXBuildFile; productRef = BA11A5000000000000000002 /* BallastCore */; };
+		BA11A5000000000000000003 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = BA11A5000000000000000004 /* KeyboardShortcuts */; };
+		BA11A5000000000000000005 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = BA11A5000000000000000006 /* Sparkle */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		BA11A5000000000000000007 /* Ballast.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ballast.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BA11A5000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BA11A5000000000000000009 /* Ballast.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Ballast.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		BA11A500000000000000000A /* Ballast */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Ballast; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		BA11A500000000000000000B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BA11A5000000000000000001 /* BallastCore in Frameworks */,
+				BA11A5000000000000000003 /* KeyboardShortcuts in Frameworks */,
+				BA11A5000000000000000005 /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		BA11A500000000000000000C = {
+			isa = PBXGroup;
+			children = (
+				BA11A500000000000000000A /* Ballast */,
+				BA11A500000000000000000D /* Config */,
+				BA11A500000000000000000E /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		BA11A500000000000000000D /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				BA11A5000000000000000008 /* Info.plist */,
+				BA11A5000000000000000009 /* Ballast.entitlements */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		BA11A500000000000000000E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BA11A5000000000000000007 /* Ballast.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		BA11A500000000000000000F /* Ballast */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BA11A5000000000000000010 /* Build configuration list for PBXNativeTarget "Ballast" */;
+			buildPhases = (
+				BA11A5000000000000000011 /* Sources */,
+				BA11A500000000000000000B /* Frameworks */,
+				BA11A5000000000000000012 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				BA11A500000000000000000A /* Ballast */,
+			);
+			name = Ballast;
+			packageProductDependencies = (
+				BA11A5000000000000000002 /* BallastCore */,
+				BA11A5000000000000000004 /* KeyboardShortcuts */,
+				BA11A5000000000000000006 /* Sparkle */,
+			);
+			productName = Ballast;
+			productReference = BA11A5000000000000000007 /* Ballast.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		BA11A5000000000000000013 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					BA11A500000000000000000F = {
+						CreatedOnToolsVersion = 27.0;
+					};
+				};
+			};
+			buildConfigurationList = BA11A5000000000000000014 /* Build configuration list for PBXProject "Ballast" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				fr,
+				Base,
+			);
+			mainGroup = BA11A500000000000000000C;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				BA11A5000000000000000015 /* XCLocalSwiftPackageReference "Packages/BallastCore" */,
+				BA11A5000000000000000016 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
+				BA11A5000000000000000017 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = BA11A500000000000000000E /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				BA11A500000000000000000F /* Ballast */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		BA11A5000000000000000012 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		BA11A5000000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		BA11A5000000000000000018 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		BA11A5000000000000000019 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		BA11A500000000000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				BALLAST_FEED_URL = "";
+				CODE_SIGN_ENTITLEMENTS = Config/Ballast.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = fr.mathislambert.Ballast;
+				PRODUCT_NAME = Ballast;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		BA11A500000000000000001B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				BALLAST_FEED_URL = "";
+				CODE_SIGN_ENTITLEMENTS = Config/Ballast.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = fr.mathislambert.Ballast;
+				PRODUCT_NAME = Ballast;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		BA11A5000000000000000014 /* Build configuration list for PBXProject "Ballast" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BA11A5000000000000000018 /* Debug */,
+				BA11A5000000000000000019 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BA11A5000000000000000010 /* Build configuration list for PBXNativeTarget "Ballast" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BA11A500000000000000001A /* Debug */,
+				BA11A500000000000000001B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		BA11A5000000000000000015 /* XCLocalSwiftPackageReference "Packages/BallastCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/BallastCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		BA11A5000000000000000016 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sindresorhus/KeyboardShortcuts.git";
+			requirement = {
+				kind = exactVersion;
+				version = 3.1.0;
+			};
+		};
+		BA11A5000000000000000017 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle.git";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		BA11A5000000000000000002 /* BallastCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BallastCore;
+		};
+		BA11A5000000000000000004 /* KeyboardShortcuts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BA11A5000000000000000016 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
+			productName = KeyboardShortcuts;
+		};
+		BA11A5000000000000000006 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BA11A5000000000000000017 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = BA11A5000000000000000013 /* Project object */;
+}
