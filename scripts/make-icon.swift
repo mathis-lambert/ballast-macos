@@ -43,9 +43,13 @@ func render(_ pixels: Int) -> Data {
     c.setFillColor(paper.cgColor)
     c.fillPath()
     c.setShadow(offset: .zero, blur: 0, color: nil)
-    let scale = tile.width / 32
-    c.translateBy(x: tile.minX, y: tile.maxY)
+    // The mark spans 7.25…24.75 × 3…29 on its grid, edge to edge for a favicon. On the macOS tile it stands at
+    // a little over half the tile's height, centred, nudged a little up so it reads centred above the shadow.
+    let bounds = CGRect(x: 7.25, y: 3, width: 17.5, height: 26)
+    let scale = tile.height * 0.55 / bounds.height
+    c.translateBy(x: tile.midX, y: tile.midY + tile.height * 0.01)
     c.scaleBy(x: scale, y: -scale)
+    c.translateBy(x: -bounds.midX, y: -bounds.midY)
     c.addPath(mark())
     c.setFillColor(ink.cgColor)
     c.fillPath(using: .evenOdd)
