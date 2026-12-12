@@ -151,41 +151,39 @@ private struct DailyChart: View {
     let model: AppModel
     let entries: [TimeEntry]
     let period: DateInterval
-    @State private var selected: Date?
-    private typealias Bar = DailyBar
+    @State private var selected: String?
 
     var body: some View {
         let bars = self.bars
-        let projects = Array(Set(bars.map(\.projectId)))
-            .sorted { model.label($0) < model.label($1) }
-        let domain = projects.map { model.label($0) }
-        let colors = projects.map { model.project($0)?.tint ?? .secondary }
-        let selectedDay = selected.map { model.workingDay.interval(containing: $0.addingTimeInterval(6 * 3600)).start }
+        let keys = days.map { model.workingDay.day(of: $0) }
+        let projects = Array(Set(bars.map(\.projectId))).sorted { model.label($0) < model.label($1) }
+        let every = keys.count > 40 ? 14 : keys.count > 8 ? 4 : 1
         VStack(alignment: .leading, spacing: 10) {
             Chart {
                 ForEach(bars) { bar in
-                    BarMark(
-                        x: .value("Day", bar.day, unit: .day),
-                        y: .value("Hours", bar.hours)
-                    )
-                    .foregroundStyle(by: .value("Project", bar.project))
-                    .opacity(selectedDay == nil || selectedDay == bar.day ? 1 : 0.35)
-                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                    BarMark(x: .value("Day", bar.key), y: .value("Hours", bar.hours), width: .ratio(0.7))
+                        .foregroundStyle(by: .value("Project", bar.project))
+                        .opacity(selected == nil || selected == bar.key ? 1 : 0.35)
+                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                 }
-                if let selectedDay {
-                    RuleMark(x: .value("Day", selectedDay, unit: .day))
-                        .foregroundStyle(Color.primary.opacity(0.06))
-                        .lineStyle(StrokeStyle(lineWidth: barWidth))
-                        .zIndex(-1)
+                if let selected {
+                    RuleMark(x: .value("Day", selected))
+                        .foregroundStyle(Color.primary.opacity(0.001))
                         .annotation(
                             position: .top, spacing: 4,
-                            overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
+                            overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
                         ) {
-                            DayCallout(model: model, day: selectedDay, bars: bars.filter { $0.day == selectedDay })
+                            DayCallout(
+                                model: model, day: model.workingDay.start(of: selected),
+                                bars: bars.filter { $0.key == selected })
                         }
                 }
             }
-            .chartForegroundStyleScale(domain: domain, range: colors)
+            .chartXScale(domain: keys)
+            .chartForegroundStyleScale(
+                domain: projects.map { model.label($0) },
+                range: projects.map { model.project($0)?.tint ?? .secondary }
+            )
             .chartLegend(position: .bottom, alignment: .leading, spacing: 12)
             .chartXSelection(value: $selected)
             .chartYAxis {
@@ -197,13 +195,14 @@ private struct DailyChart: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: .stride(by: .day, count: strideDays)) { _ in
-                    AxisValueLabel(format: .dateTime.weekday(.abbreviated).day(), centered: true)
+                AxisMarks(values: keys.enumerated().filter { $0.offset % every == 0 }.map(\.element)) { value in
+                    AxisValueLabel(centered: true) {
+                        if let key = value.as(String.self) { Text(verbatim: label(key)) }
+                    }
                 }
             }
-            .chartXScale(domain: domain)
             .frame(height: 260)
-            .animation(Motion.quick, value: selectedDay)
+            .animation(Motion.quick, value: selected)
             if bars.isEmpty {
                 Text("No sessions in this period.").font(.callout).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
@@ -211,36 +210,46 @@ private struct DailyChart: View {
         }
     }
 
-    /// Whole calendar days, so the first and last bars sit inside the plot and each day gets its label.
-    private var domain: ClosedRange<Date> {
-        let calendar = model.workingDay.calendar
-        let start = calendar.startOfDay(for: period.start)
-        let end = calendar.startOfDay(for: period.end).addingTimeInterval(-1)
-        return start...max(start, end)
+    /// The working days of the period, oldest first.
+    private var days: [Date] {
+        var result: [Date] = []
+        var day = model.workingDay.interval(containing: period.start)
+        while day.start < period.end && result.count < 120 {
+            result.append(day.start)
+            day = model.workingDay.interval(containing: day.end.addingTimeInterval(60))
+        }
+        return result
     }
 
-    private var strideDays: Int { period.duration > 40 * 86_400 ? 14 : period.duration > 8 * 86_400 ? 4 : 1 }
-    private var barWidth: CGFloat { period.duration > 40 * 86_400 ? 6 : period.duration > 8 * 86_400 ? 16 : 56 }
+    /// "Mon 7" over a week, "7 Dec" over longer periods.
+    private func label(_ key: String) -> String {
+        let date = model.workingDay.start(of: key)
+        let style = Date.FormatStyle(timeZone: model.timeZone)
+        return period.duration > 8 * 86_400
+            ? date.formatted(style.day().month(.abbreviated)) : date.formatted(style.weekday(.abbreviated).day())
+    }
 
-    private var bars: [Bar] {
-        var totals: [Date: [UUID: TimeInterval]] = [:]
+    private var bars: [DailyBar] {
+        var totals: [String: [UUID: TimeInterval]] = [:]
         for entry in entries {
-            let day = model.workingDay.interval(containing: entry.startedAt).start
-            totals[day, default: [:]][entry.projectId, default: 0] += entry.seconds(at: model.now)
+            totals[model.workingDay.day(of: entry.startedAt), default: [:]][entry.projectId, default: 0] +=
+                entry.seconds(at: model.now)
         }
-        return totals.flatMap { day, projects in
-            projects.map { Bar(day: day, project: model.label($0.key), projectId: $0.key, hours: $0.value / 3600) }
+        return totals.flatMap { key, projects in
+            projects.map {
+                DailyBar(key: key, project: model.label($0.key), projectId: $0.key, hours: $0.value / 3600)
+            }
         }
-        .sorted { ($0.day, $0.project) < ($1.day, $1.project) }
+        .sorted { ($0.key, $0.project) < ($1.key, $1.project) }
     }
 }
 
 private struct DailyBar: Identifiable {
-    let day: Date
+    let key: String
     let project: String
     let projectId: UUID
     let hours: Double
-    var id: String { "\(day.timeIntervalSince1970)-\(projectId)" }
+    var id: String { "\(key)-\(projectId)" }
 }
 
 /// The hovered day's projects and total, floating over the chart.

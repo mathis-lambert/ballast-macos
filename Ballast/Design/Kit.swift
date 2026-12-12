@@ -232,7 +232,32 @@ struct SessionRow: View {
                     Text(model.label(entry.projectId)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
+            // The title gets the room first; the time range gives way.
+            .layoutPriority(1)
             Spacer(minLength: 6)
+            if entry.isBilled {
+                Image(systemName: "lock.fill").imageScale(.small).foregroundStyle(.tertiary).help("Billed: read-only")
+            } else if !entry.billable {
+                Badge(text: String(localized: "Not billable")).fixedSize()
+            }
+            if !compact {
+                Text(verbatim: Display.range(entry, zone: model.timeZone))
+                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Group {
+                if entry.isRunning {
+                    LiveClock(entry: entry, font: .callout.weight(.semibold)).foregroundStyle(tint)
+                } else {
+                    Text(verbatim: Display.duration(entry.seconds(at: model.now)))
+                        .font(.callout.weight(.medium)).monospacedDigit()
+                }
+            }
+            .fixedSize()
+            .frame(minWidth: 58, alignment: .trailing)
+        }
+        // Actions float over the times under the pointer, so they take no room at rest.
+        .overlay(alignment: .trailing) {
             HoverActions(visible: hovered) {
                 if !entry.isRunning {
                     IconButton(symbol: "play.fill", label: String(localized: "Continue")) {
@@ -246,25 +271,16 @@ struct SessionRow: View {
                     }
                 }
             }
-            if entry.isBilled {
-                Image(systemName: "lock.fill").imageScale(.small).foregroundStyle(.tertiary).help("Billed: read-only")
-            } else if !entry.billable {
-                Badge(text: String(localized: "Not billable"))
+            .padding(2)
+            .background(Control.surface, in: RoundedRectangle(cornerRadius: Control.radius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Control.radius, style: .continuous).strokeBorder(Control.border)
             }
-            if !compact {
-                Text(verbatim: Display.range(entry, zone: model.timeZone))
-                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                    .frame(minWidth: 96, alignment: .trailing)
-            }
-            Group {
-                if entry.isRunning {
-                    LiveClock(entry: entry, font: .callout.weight(.semibold)).foregroundStyle(tint)
-                } else {
-                    Text(verbatim: Display.duration(entry.seconds(at: model.now)))
-                        .font(.callout.weight(.medium)).monospacedDigit()
-                }
-            }
-            .frame(minWidth: 58, alignment: .trailing)
+            .shadow(color: .black.opacity(0.08), radius: 4, y: 1)
+            .opacity(hovered ? 1 : 0)
+            .allowsHitTesting(hovered)
+            .animation(Motion.quick, value: hovered)
+            .padding(.trailing, 80)
         }
         .padding(.horizontal, 10).frame(minHeight: compact ? 38 : 44)
         .background(

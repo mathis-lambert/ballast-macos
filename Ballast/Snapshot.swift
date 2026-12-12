@@ -12,6 +12,8 @@
             let environment = ProcessInfo.processInfo.environment
             guard let dir = environment["BALLAST_SNAPSHOT_DIR"] else { return }
             if environment["BALLAST_SNAPSHOT_SIGNED_IN"] == "1" { model.simulateSignedIn() }
+            // Show the inspector, the widest state of the Sessions page.
+            SessionsView.inspectorAtFirst = true
             Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { _ in
                 Task { @MainActor in
                     let window = NSSize(width: 1240, height: 800)
@@ -24,6 +26,14 @@
                             render(
                                 MainWindow(model: model, activity: activity), appearance: appearance,
                                 to: "\(dir)/\(section.rawValue)-\(name).png", size: window)
+                        }
+                        // The narrowest window: nothing may need more room than it has.
+                        for section in MainSection.allCases {
+                            model.section = section
+                            render(
+                                MainWindow(model: model, activity: activity), appearance: appearance,
+                                to: "\(dir)/\(section.rawValue)-narrow-\(name).png",
+                                size: NSSize(width: 900, height: 560))
                         }
                         model.section = .today
                         render(
@@ -46,6 +56,10 @@
             host.appearance = NSAppearance(named: appearance)
             host.safeAreaRegions = []
             let size = fixed ?? host.fittingSize
+            if let fixed, host.fittingSize.width > fixed.width + 0.5 {
+                FileHandle.standardError.write(
+                    Data("overflow: \(path) needs \(Int(host.fittingSize.width)) pt, has \(Int(fixed.width))\n".utf8))
+            }
             host.frame = NSRect(origin: .zero, size: size)
             let window = NSWindow(
                 contentRect: NSRect(x: -10_000, y: -10_000, width: size.width, height: size.height),

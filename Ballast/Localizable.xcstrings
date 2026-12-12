@@ -2621,6 +2621,16 @@
         }
       }
     },
+    "State": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "État"
+          }
+        }
+      }
+    },
     "Status": {
       "localizations": {
         "fr": {

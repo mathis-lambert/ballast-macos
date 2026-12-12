@@ -8,7 +8,10 @@ struct SessionsView: View {
     @State private var query = ""
     @State private var filter = Filter.all
     @State private var selection: UUID?
-    @State private var inspector = true
+    /// Opens with the first selection; ⌥⌘I hides or shows it.
+    @State private var inspector = SessionsView.inspectorAtFirst
+    /// Snapshots open it from the start.
+    static var inspectorAtFirst = false
 
     enum Filter: Hashable { case all, billable, unbilled, billed }
 
@@ -77,6 +80,7 @@ struct SessionsView: View {
                 }
             }
         }
+        .onChange(of: selection) { _, id in if id != nil { inspector = true } }
         .navigationTitle(MainSection.sessions.title)
         .navigationSubtitle(model.sessionProject.map { model.label($0) } ?? "")
         .searchable(text: $query, placement: .toolbar, prompt: Text("Search sessions"))
@@ -151,35 +155,63 @@ private struct FilterBar: View {
     let total: TimeInterval
 
     var body: some View {
-        HStack(spacing: 10) {
+        // The widest layout that fits: with the count, without it, then the states as a menu.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                project(width: 220)
+                states.fixedSize()
+                Spacer(minLength: 8)
+                summary
+            }
+            HStack(spacing: 10) {
+                project(width: 200)
+                states.fixedSize()
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                project(width: nil)
+                Picker("State", selection: $filter) {
+                    ForEach(Self.states, id: \.value) { Text($0.label).tag($0.value) }
+                }
+                .labelsHidden().pickerStyle(.menu).fixedSize()
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+    }
+
+    private static var states: [(value: SessionsView.Filter, label: String)] {
+        [
+            (.all, String(localized: "All")), (.billable, String(localized: "Billable")),
+            (.unbilled, String(localized: "To bill")), (.billed, String(localized: "Billed")),
+        ]
+    }
+
+    private var states: some View { SegmentedControl(selection: $filter, options: Self.states) }
+
+    private var summary: some View {
+        Text("\(count) sessions · \(Display.duration(total))")
+            .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+            .contentTransition(.numericText())
+            .lineLimit(1).fixedSize()
+            .animation(Motion.quick, value: count)
+    }
+
+    private func project(width: CGFloat?) -> some View {
+        HStack(spacing: 4) {
             Combobox(
                 options: projectOptions(model),
                 selection: $model.sessionProject,
                 placeholder: String(localized: "All projects"),
                 searchPrompt: String(localized: "Search a project or a client…")
             )
-            .frame(width: 220)
+            .frame(width: width)
+            .frame(minWidth: 120)
             if model.sessionProject != nil {
                 IconButton(symbol: "xmark.circle.fill", label: String(localized: "Clear")) {
                     model.sessionProject = nil
                 }
             }
-            SegmentedControl(
-                selection: $filter,
-                options: [
-                    (.all, String(localized: "All")), (.billable, String(localized: "Billable")),
-                    (.unbilled, String(localized: "To bill")), (.billed, String(localized: "Billed")),
-                ]
-            )
-            .fixedSize()
-            Spacer(minLength: 8)
-            Text("\(count) sessions · \(Display.duration(total))")
-                .font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                .contentTransition(.numericText())
-                .lineLimit(1).fixedSize()
-                .animation(Motion.quick, value: count)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
     }
 }
 
@@ -194,6 +226,7 @@ private struct DayHeader: View {
         HStack(spacing: 12) {
             Text(verbatim: Display.longDay(start, zone: model.timeZone))
                 .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                .lineLimit(1).layoutPriority(1)
             if interval.contains(model.now) {
                 Badge(text: String(localized: "Today"), tint: Theme.accent)
             }
