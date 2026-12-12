@@ -36,13 +36,14 @@ struct BallastApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("Calendar", id: "calendar") {
-            CalendarView(model: model)
+        Window("Ballast", id: "main") {
+            MainWindow(model: model, activity: activity)
                 .tint(Theme.accent)
-                .frame(minWidth: 760, minHeight: 480)
+                .frame(minWidth: 900, minHeight: 560)
         }
-        .defaultSize(width: 1040, height: 720)
+        .defaultSize(width: 1240, height: 800)
         .windowToolbarStyle(.unified)
+        .commands { MainCommands(model: model) }
 
         Settings {
             SettingsView(model: model, activity: activity, updater: updater).tint(Theme.accent)
@@ -50,10 +51,16 @@ struct BallastApp: App {
     }
 }
 
-/// The menu-bar item: the running project's colour and elapsed time, or the mark at rest.
+/// The menu-bar item: the running project's colour and elapsed time, or the mark at rest. It is always in a
+/// scene, so it hands the model the way to open the main window.
 struct MenuBarLabel: View {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
     var body: some View {
+        label.onAppear { model.openMainWindow = { openWindow(id: "main") } }
+    }
+
+    @ViewBuilder private var label: some View {
         if let running = model.running {
             HStack(spacing: 4) {
                 Image(systemName: model.isOffline ? "record.circle.fill" : "record.circle")

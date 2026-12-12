@@ -1,33 +1,31 @@
 import BallastCore
 import SwiftUI
 
-/// The menu-bar panel: the daily actions, done faster than anywhere else.
+/// The menu-bar panel: the timer and today, nothing else. Everything bigger lives in the main window, one
+/// click (or ⌘O) away; anything typed goes through the palette (⌃⌥Space).
 struct MenuBarPanel: View {
     @Bindable var model: AppModel
     @Bindable var activity: ActivityCenter
     @Environment(\.openSettings) private var openSettings
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
+        VStack(alignment: .leading, spacing: 0) {
+            header.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
             if model.account == nil || model.connection == .signedOut || model.connection == .signingIn {
-                SignInView(model: model)
+                SignInView(model: model).padding(.horizontal, 14).padding(.bottom, 14)
             } else {
-                if model.connection == .expired { ExpiredNotice(model: model) }
-                TimerCard(model: model)
-                QuickEntryField(model: model)
-                if !model.suggestions.isEmpty { SuggestionList(model: model) }
-                if !model.overwritten.isEmpty { ReplacedList(model: model) }
-                TodaySection(model: model)
-                WeekSection(model: model)
-                MoneySection(model: model)
+                VStack(alignment: .leading, spacing: 14) {
+                    if model.connection == .expired { ExpiredNotice(model: model) }
+                    HeroTimer(model: model, style: .panel)
+                    TodayStrip(model: model)
+                    if model.inboxCount > 0 { InboxPill(model: model) }
+                }
+                .padding(.horizontal, 14).padding(.bottom, 12)
             }
             Divider()
-            footer
+            footer.padding(6)
         }
-        .padding(14)
-        .frame(width: 360)
+        .frame(width: 340)
         .onAppear {
             model.reload()
             model.kick()
@@ -37,18 +35,20 @@ struct MenuBarPanel: View {
 
     private var header: some View {
         HStack(spacing: 8) {
+            Image(systemName: "clock.fill").foregroundStyle(Theme.accent).imageScale(.small)
             Text("Ballast").font(.headline)
             SyncBadge(model: model)
             Spacer()
-            Button {
+            if model.account != nil {
+                IconButton(symbol: "command", label: String(localized: "Command palette")) {
+                    QuickEntryWindow.shared.show(model: model)
+                }
+                IconButton(symbol: "macwindow", label: String(localized: "Open Ballast")) { model.show(.today) }
+            }
+            IconButton(symbol: "gearshape", label: String(localized: "Settings")) {
                 openSettings()
                 NSApp.activate()
-            } label: {
-                Label("Settings", systemImage: "gearshape")
             }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .help("Settings")
         }
     }
 
@@ -56,33 +56,118 @@ struct MenuBarPanel: View {
         VStack(spacing: 0) {
             if model.account != nil {
                 MenuRow {
-                    model.showCalendarWeek(0)
-                    openWindow(id: "calendar")
-                    NSApp.activate()
+                    model.show(.today)
                 } label: {
-                    Text("Week calendar")
+                    FooterLabel(title: String(localized: "Open Ballast"), symbol: "macwindow", keys: "⌘O")
                 }
+                .keyboardShortcut("o")
                 MenuRow {
-                    model.openWeb()
+                    model.show(.calendar)
                 } label: {
-                    Text("Open Ballast")
+                    FooterLabel(title: String(localized: "Week calendar"), symbol: "calendar", keys: "⌘2")
                 }
-            }
-            MenuRow {
-                QuickEntryWindow.shared.show(model: model)
-            } label: {
-                HStack {
-                    Text("Quick entry…")
-                    Spacer()
-                    Text(ShortcutText.quickEntry).foregroundStyle(.secondary)
+                .keyboardShortcut("2")
+                MenuRow {
+                    QuickEntryWindow.shared.show(model: model)
+                } label: {
+                    FooterLabel(
+                        title: String(localized: "Command palette…"), symbol: "command", keys: ShortcutText.quickEntry)
                 }
             }
             MenuRow {
                 NSApp.terminate(nil)
             } label: {
-                Text("Quit Ballast")
+                FooterLabel(title: String(localized: "Quit Ballast"), symbol: "power", keys: "⌘Q")
+            }
+            .keyboardShortcut("q")
+        }
+    }
+}
+
+private struct FooterLabel: View {
+    let title: String
+    let symbol: String
+    let keys: String
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).imageScale(.small).foregroundStyle(.secondary).frame(width: 16)
+            Text(title)
+            Spacer()
+            if !keys.isEmpty { Text(keys).font(.callout).foregroundStyle(.tertiary) }
+        }
+    }
+}
+
+/// Today in the panel: the total, the day as a ribbon, and the last three sessions.
+private struct TodayStrip: View {
+    let model: AppModel
+    var body: some View {
+        let today = model.today
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Today").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                Spacer()
+                Text(verbatim: Display.duration(model.seconds(today)))
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .contentTransition(.numericText())
+            }
+            DayRibbon(model: model, day: model.workingDay.interval(containing: model.now), entries: today, height: 16)
+            if today.isEmpty {
+                Text("Nothing tracked yet today.").font(.callout).foregroundStyle(.secondary).padding(.vertical, 2)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(today.reversed().prefix(3))) { entry in
+                        SessionRow(model: model, entry: entry, showsProject: true, compact: true)
+                    }
+                }
+                .padding(.horizontal, -10)
+                if today.count > 3 {
+                    Button {
+                        model.show(.sessions)
+                    } label: {
+                        Text("All \(today.count) sessions")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
+    }
+}
+
+/// "3 to review" → the main window's Inbox.
+private struct InboxPill: View {
+    let model: AppModel
+    @State private var hovered = false
+    var body: some View {
+        Button {
+            model.show(.inbox)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "tray.full.fill").foregroundStyle(Theme.accent)
+                Text("\(model.inboxCount) to review").font(.callout.weight(.medium))
+                Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+                    .offset(x: hovered ? 2 : 0)
+            }
+            .padding(.horizontal, 10).frame(height: 34)
+            .background(
+                Theme.accent.opacity(hovered ? 0.14 : 0.09),
+                in: RoundedRectangle(cornerRadius: Control.radius + 1, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .animation(Motion.quick, value: hovered)
+    }
+
+    private var detail: String {
+        var parts: [String] = []
+        if !model.suggestions.isEmpty { parts.append(String(localized: "\(model.suggestions.count) suggestions")) }
+        if !model.overwritten.isEmpty { parts.append(String(localized: "\(model.overwritten.count) replaced")) }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -127,114 +212,6 @@ struct ExpiredNotice: View {
     }
 }
 
-// MARK: - Timer
-
-struct TimerCard: View {
-    @Bindable var model: AppModel
-
-    var body: some View {
-        Group {
-            if let entry = model.running { running(entry) } else { idle }
-        }
-        .shellAnimation(value: model.running?.id)
-    }
-
-    private var idle: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TextField("What are you working on?", text: $model.timerTitle)
-                .ballastField()
-                .onSubmit(model.toggleTimer)
-                .accessibilityLabel("Description")
-            HStack(spacing: 8) {
-                ProjectPicker(
-                    model: model, selection: Binding(get: { model.nextTimerProject }, set: { model.timerProject = $0 }))
-                Button(action: model.toggleTimer) {
-                    Label("Start", systemImage: "play.fill")
-                }
-                .buttonStyle(.primary)
-                .disabled(model.nextTimerProject == nil)
-                .help("Start the timer (\(ShortcutText.toggleTimer))")
-            }
-        }
-    }
-
-    private func running(_ entry: TimeEntry) -> some View {
-        let tint = model.project(entry.projectId)?.tint ?? Theme.accent
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                ProjectMark(tint: tint).padding(4).background(tint.opacity(0.18), in: Circle()).padding(.top, 4)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.label(entry.projectId)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    InlineTitle(entry: entry, model: model)
-                }
-                Spacer(minLength: 8)
-                TimelineView(.periodic(from: entry.startedAt, by: 1)) { context in
-                    Text(Display.duration(entry.seconds(at: context.date), seconds: true))
-                        .font(.title2.weight(.semibold)).monospacedDigit()
-                }
-            }
-            HStack(spacing: 8) {
-                Button(action: { model.stop() }) {
-                    Label("Stop", systemImage: "stop.fill").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.primary)
-                .help("Stop the timer (\(ShortcutText.toggleTimer))")
-                SwitchMenu(model: model)
-            }
-        }
-        .padding(12)
-        .liveLens(tint, radius: Theme.cardRadius)
-    }
-}
-
-/// The running session's title, editable in place.
-private struct InlineTitle: View {
-    let entry: TimeEntry
-    let model: AppModel
-    @State private var text = ""
-    @State private var editing = false
-    var body: some View {
-        if editing {
-            TextField("Description", text: $text)
-                .textFieldStyle(.plain).font(.headline)
-                .onSubmit {
-                    model.rename(entry, text)
-                    editing = false
-                }
-                .onExitCommand { editing = false }
-        } else {
-            Button {
-                text = entry.title
-                editing = true
-            } label: {
-                Text(entry.displayTitle).font(.headline).lineLimit(2)
-                    .foregroundStyle(entry.title.isEmpty ? .secondary : .primary)
-            }
-            .buttonStyle(.plain)
-            .help("Rename")
-        }
-    }
-}
-
-/// Switch: stop the running session and start another project at the same instant.
-private struct SwitchMenu: View {
-    let model: AppModel
-    @State private var target: UUID?
-    var body: some View {
-        Combobox(
-            options: projectOptions(model), selection: $target, placeholder: String(localized: "Switch to…"),
-            searchPrompt: String(localized: "Search a project or a client…")
-        )
-        .onChange(of: target) { _, id in
-            if let id {
-                model.switchTo(id)
-                target = nil
-            }
-        }
-        .accessibilityLabel("Switch project")
-    }
-}
-
 struct ProjectPicker: View {
     let model: AppModel
     @Binding var selection: UUID?
@@ -255,47 +232,4 @@ func projectOptions(_ model: AppModel) -> [ComboboxOption<UUID>] {
                 id: $0.id, title: $0.name, dot: $0.tint, section: model.client($0.clientId)?.name,
                 keywords: model.client($0.clientId)?.legalName ?? "")
         }
-}
-
-// MARK: - Quick entry
-
-struct QuickEntryField: View {
-    let model: AppModel
-    @State private var text = ""
-    @State private var error: String?
-    var onDone: () -> Void = {}
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            TextField("1h30 review Ellie · 9-10h standup", text: $text)
-                .ballastField()
-                .onSubmit(submit)
-                .accessibilityLabel("Quick entry")
-            if !text.isEmpty {
-                Text(error ?? preview).font(.subheadline).foregroundStyle(error == nil ? Color.secondary : Theme.danger)
-                    .lineLimit(2)
-            }
-        }
-        .onChange(of: text) { error = nil }
-    }
-
-    private var preview: String {
-        let parsed = model.parseQuick(text)
-        let project = parsed.projectId.map { model.label($0) } ?? String(localized: "No project yet")
-        let title = parsed.title.isEmpty ? "" : " · \(parsed.title)"
-        guard let interval = parsed.interval else { return String(localized: "Start a timer: \(project)\(title)") }
-        let zone = model.timeZone
-        return
-            "\(Display.time(interval.start, zone: zone))–\(Display.time(interval.end, zone: zone)) · \(Display.duration(interval.duration)) · \(project)\(title)"
-    }
-
-    private func submit() {
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        if let problem = model.quickEntry(text) {
-            error = problem
-        } else {
-            text = ""
-            onDone()
-        }
-    }
 }

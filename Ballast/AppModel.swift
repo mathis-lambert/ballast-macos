@@ -51,6 +51,21 @@ final class AppModel {
     var timerTitle = ""
     var timerProject: UUID?
 
+    // MARK: Window state (where the main window is, what floats over it)
+
+    /// The main window's sidebar section.
+    var section: MainSection = .today
+    /// The project the Sessions list is narrowed to.
+    var sessionProject: UUID?
+    /// The session editor sheet over the main window.
+    var editor: EntryEditorRequest?
+    /// The command palette over the main window.
+    var paletteVisible = false
+    /// The last action that can be taken back, shown for a few seconds.
+    private(set) var toast: Toast?
+    /// Set by a scene view that can open windows; the floating panels have none of their own.
+    @ObservationIgnored var openMainWindow: (() -> Void)?
+
     /// The business time zone. The server does not publish it, so it defaults to this Mac's.
     var timeZone: TimeZone {
         didSet { UserDefaults.standard.set(timeZone.identifier, forKey: "timeZone") }
@@ -70,7 +85,12 @@ final class AppModel {
         self.store = store
         self.transport = transport
         timeZone = UserDefaults.standard.string(forKey: "timeZone").flatMap(TimeZone.init(identifier:)) ?? .current
-        if let data = UserDefaults.standard.data(forKey: "account"),
+        var stored = UserDefaults.standard.data(forKey: "account")
+        #if DEBUG
+            // Snapshots render the local mirror only: never the account signed in on this Mac.
+            if ProcessInfo.processInfo.environment["BALLAST_SNAPSHOT_DIR"] != nil { stored = nil }
+        #endif
+        if let data = stored,
             let account = try? JSONDecoder().decode(OAuth.Account.self, from: data)
         {
             self.account = account
@@ -139,8 +159,51 @@ final class AppModel {
         }
     }
 
-    /// Sessions of the last 100 days: enough for a quarter's contract.
-    @ObservationIgnored private var recentForBudgets: [TimeEntry] = []
+    /// Live sessions of the last 100 days, oldest first: enough for a quarter's contract and the insights.
+    private(set) var history: [TimeEntry] = []
+    private var recentForBudgets: [TimeEntry] { history }
+
+    /// Distinct projects tracked lately, most recent first, archived ones left out.
+    var recentProjects: [(projectId: UUID, title: String)] {
+        var seen = Set<UUID>()
+        var result: [(UUID, String)] = []
+        for entry in recent where !seen.contains(entry.projectId) && project(entry.projectId)?.archived == false {
+            seen.insert(entry.projectId)
+            result.append((entry.projectId, entry.title))
+        }
+        return result
+    }
+
+    /// What waits for a decision: suggestions and replaced versions.
+    var inboxCount: Int { suggestions.count + overwritten.count }
+
+    /// Seconds tracked on each project since `start`, running session included.
+    func seconds(byProject entries: [TimeEntry]) -> [(projectId: UUID, seconds: TimeInterval)] {
+        Dictionary(grouping: entries, by: \.projectId)
+            .map { ($0.key, seconds($0.value)) }
+            .sorted { $0.1 > $1.1 }
+    }
+
+    // MARK: Navigation
+
+    /// Brings the main window forward on `section`.
+    func show(_ section: MainSection) {
+        self.section = section
+        openMainWindow?()
+        NSApp.activate()
+    }
+
+    func showSessions(of projectId: UUID?) {
+        sessionProject = projectId
+        show(.sessions)
+    }
+
+    func edit(_ entry: TimeEntry) { editor = EntryEditorRequest(entry: entry) }
+
+    func showToast(_ message: String, undo: (() -> Void)? = nil) {
+        toast = Toast(message: message, undo: undo)
+    }
+    func clearToast(_ id: UUID) { if toast?.id == id { toast = nil } }
 
     // MARK: Timer
 
@@ -163,7 +226,29 @@ final class AppModel {
     func switchTo(_ projectId: UUID, title: String = "") { start(projectId: projectId, title: title) }
 
     func save(_ entry: TimeEntry) { perform { try store.save(entry) } }
-    func delete(_ entry: TimeEntry) { perform { try store.delete(entry.id) } }
+    /// Deletes a session; the toast's Undo records it again as a new session.
+    func delete(_ entry: TimeEntry) {
+        perform { try store.delete(entry.id) }
+        showToast(String(localized: "Session deleted")) { [weak self] in
+            guard let self else { return }
+            self.save(
+                TimeEntry(
+                    projectId: entry.projectId, title: entry.title, startedAt: entry.startedAt,
+                    endedAt: entry.endedAt ?? .now, billable: entry.billable))
+        }
+    }
+
+    /// Records the same session again, right after it ends (or now, for one running).
+    func duplicate(_ entry: TimeEntry) {
+        let length = entry.seconds(at: .now)
+        let end = min(.now, (entry.endedAt ?? .now).addingTimeInterval(length))
+        let start = end.addingTimeInterval(-length)
+        save(
+            TimeEntry(
+                projectId: entry.projectId, title: entry.title, startedAt: start, endedAt: end, billable: entry.billable
+            ))
+        showToast(String(localized: "Session duplicated"))
+    }
 
     /// Applies a drag in the calendar. Billed and running sessions don't move, and none moves into the future.
     func move(_ entry: TimeEntry, _ move: CalendarMove) {
@@ -281,9 +366,9 @@ final class AppModel {
             clients = try store.clients()
             running = try store.running()
             week = try store.entries(in: workingDay.week(containing: .now))
-            recentForBudgets = try store.entries(
+            history = try store.entries(
                 in: DateInterval(start: .now.addingTimeInterval(-100 * 86_400), end: .now.addingTimeInterval(86_400)))
-            recent = Array(recentForBudgets.reversed().prefix(50))
+            recent = Array(history.reversed().prefix(50))
             loadCalendar()
             budgets = store.meta("budgets") ?? []
             unbilled = Totals.unbilled(entries: try store.allLiveEntries(), projects: projects)
@@ -299,6 +384,19 @@ final class AppModel {
 
     /// Moves the clock the views read; the calendar calls it once a minute while it is open.
     func tick() { now = .now }
+
+    #if DEBUG
+        /// Snapshots only: shows the signed-in interface over the local mirror, without a server.
+        func simulateSignedIn() {
+            guard account == nil, let server = URL(string: "https://ballast.example.com") else { return }
+            account = OAuth.Account(
+                issuer: server, server: server, clientId: "snapshot",
+                metadata: OAuth.Metadata(
+                    issuer: server.absoluteString, authorizationEndpoint: "", tokenEndpoint: "",
+                    registrationEndpoint: ""))
+            connection = .online
+        }
+    #endif
 
     private func startTicker() {
         ticker = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in

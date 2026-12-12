@@ -25,8 +25,10 @@ the screen.
   `CalendarLayout`. No SwiftUI or AppKit.
 - `Ballast/` (the app target, a synchronised folder in `Ballast.xcodeproj`): `AppModel` (main actor, `@Observable`)
   owns sign-in, the sync loop and every action; views call it and never write to the store. `ActivityCenter` owns
-  the suggestion sources. `Calendar/` is Timeit's week calendar and the session editor. `Design/` is Timeit's design
-  system (see DESIGN.md). `Localizable.xcstrings` holds the French; `InfoPlist.xcstrings` the privacy prompt's.
+  the suggestion sources. `Main/` is the main window (sidebar, the six places, the command palette). `Calendar/` is
+  Timeit's week calendar and the session editor. `MenuBar/` is the panel and sign-in. `Design/` is the design system
+  (see DESIGN.md), `Kit.swift` its main-window pieces. `Localizable.xcstrings` holds the French;
+  `InfoPlist.xcstrings` the privacy prompt's.
 - `Config/`: Info.plist and entitlements (outside the synchronised folder on purpose).
 
 ## Rules

@@ -40,12 +40,21 @@ private struct GlassSurface: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if reduceTransparency {
+        if reduceTransparency || Self.opaqueForSnapshots {
             content.background { shape.fill(opaqueFill).overlay { shape.strokeBorder(Theme.hairline) } }
         } else {
             content.glassEffect(glass, in: shape)
         }
     }
+
+    /// Offscreen snapshots can't draw glass; they draw the Reduce Transparency fill instead.
+    private static let opaqueForSnapshots: Bool = {
+        #if DEBUG
+            ProcessInfo.processInfo.environment["BALLAST_SNAPSHOT_DIR"] != nil
+        #else
+            false
+        #endif
+    }()
 
     private var glass: Glass {
         switch role {

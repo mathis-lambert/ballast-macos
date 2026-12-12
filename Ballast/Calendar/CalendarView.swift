@@ -5,6 +5,7 @@ import SwiftUI
 struct EntryEditorRequest: Identifiable {
     let id = UUID()
     var entry: TimeEntry?
+    var projectId: UUID?
     var start: Date?
     var end: Date?
 }
@@ -308,12 +309,15 @@ private struct CalendarEntry: View {
             }
             .padding(.horizontal, 7).padding(.vertical, 5)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(tint.opacity(hovered ? 0.26 : 0.17), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .padding(.leading, 3)
+            .background(tint.opacity(hovered ? 0.24 : 0.15), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay(alignment: .leading) {
-                if entry.isRunning {
-                    RoundedRectangle(cornerRadius: 1.5).fill(tint).frame(width: 3).padding(.vertical, 3)
-                }
+                RoundedRectangle(cornerRadius: 1.5).fill(tint.opacity(entry.isRunning || hovered ? 1 : 0.7))
+                    .frame(width: 3).padding(.vertical, 3).padding(.leading, 2)
             }
+            .scaleEffect(hovered && movable ? 1.015 : 1)
+            .shadow(color: .black.opacity(hovered ? 0.10 : 0), radius: 6, y: 2)
+            .animation(Motion.quick, value: hovered)
             .opacity(dragging ? 0.4 : 1)
             .overlay(alignment: .bottom) {
                 if movable {

@@ -15,7 +15,7 @@ enum ShortcutText {
     static var quickEntry: String { KeyboardShortcuts.getShortcut(for: .quickEntry)?.description ?? "" }
 }
 
-/// A floating panel over every app, like Spotlight: type "1h30 review Ellie", press Return.
+/// The command palette in a panel over every app, like Raycast: type "1h30 review Ellie", press Return.
 @MainActor
 final class QuickEntryWindow {
     static let shared = QuickEntryWindow()
@@ -28,9 +28,13 @@ final class QuickEntryWindow {
     func show(model: AppModel) {
         let panel = panel ?? make(model: model)
         self.panel = panel
+        // A fresh palette each time: empty query, focus in the field.
+        panel.contentView = host(model: model)
         if let screen = NSScreen.main {
             let frame = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.maxY - frame.height * 0.28))
+            panel.setFrameOrigin(
+                NSPoint(
+                    x: frame.midX - panel.frame.width / 2, y: frame.maxY - frame.height * 0.16 - panel.frame.height))
         }
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
@@ -40,7 +44,7 @@ final class QuickEntryWindow {
 
     private func make(model: AppModel) -> NSPanel {
         let panel = KeyPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 120),
+            contentRect: NSRect(x: 0, y: 0, width: 688, height: 480),
             styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView], backing: .buffered, defer: false)
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
@@ -53,11 +57,16 @@ final class QuickEntryWindow {
         panel.standardWindowButton(.zoomButton)?.isHidden = true
         panel.isReleasedWhenClosed = false
         panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.isOpaque = false
+        return panel
+    }
+
+    private func host(model: AppModel) -> NSView {
         let host = NSHostingView(
             rootView: QuickEntryPanel(model: model, close: { [weak self] in self?.close() }).tint(Theme.accent))
         host.sizingOptions = [.preferredContentSize]
-        panel.contentView = host
-        return panel
+        return host
     }
 }
 
@@ -66,31 +75,18 @@ private final class KeyPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { orderOut(nil) }
 }
 
+/// The command palette, floating over every app.
 private struct QuickEntryPanel: View {
     let model: AppModel
     let close: () -> Void
-    private static let radius: CGFloat = 16
+    private static let radius: CGFloat = 18
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "clock.badge.plus").foregroundStyle(.secondary)
-                Text("Quick entry").font(.headline)
-                Spacer()
-                if let running = model.running {
-                    ProjectMark(tint: model.project(running.projectId)?.tint ?? Theme.accent)
-                    Text(model.label(running.projectId)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                }
-                KeyCap("esc")
-            }
-            QuickEntryField(model: model, onDone: close)
-            Text("A duration or a time range records a session; without one, a timer starts. “yesterday” works too.")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(16)
-        .frame(width: 560)
-        .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-        .glass(.panel, radius: Self.radius)
-        .lightRing(Theme.accent, radius: Self.radius)
+        CommandPalette(model: model, close: close)
+            .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+            .glass(.panel, radius: Self.radius)
+            .lightRing(Theme.accent, radius: Self.radius)
+            .panelShadow()
+            .padding(24)
     }
 }
