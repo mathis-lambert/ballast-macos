@@ -64,6 +64,9 @@ final class AppModel {
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private let path = NWPathMonitor()
     @ObservationIgnored private var backoff: TimeInterval = 5
+    #if DEBUG
+        @ObservationIgnored private var forceIdle = false
+    #endif
 
     init(store: LocalStore, transport: Transport = URLSessionTransport()) {
         self.store = store
@@ -299,6 +302,9 @@ final class AppModel {
             projects = try store.projects()
             clients = try store.clients()
             running = try store.running()
+            #if DEBUG
+                if forceIdle { running = nil }
+            #endif
             week = try store.entries(in: workingDay.week(containing: .now))
             history = try store.entries(
                 in: DateInterval(start: .now.addingTimeInterval(-100 * 86_400), end: .now.addingTimeInterval(86_400)))
@@ -314,6 +320,12 @@ final class AppModel {
     }
 
     #if DEBUG
+        /// Snapshots only: draws the idle timer from now on.
+        func simulateIdle() {
+            forceIdle = true
+            running = nil
+        }
+
         /// Snapshots only: shows the signed-in interface over the local mirror, without a server.
         func simulateSignedIn() {
             guard account == nil, let server = URL(string: "https://ballast.example.com") else { return }

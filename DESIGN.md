@@ -46,8 +46,8 @@ Shared pieces live in `Kit.swift`: `DayRibbon` (a working day as a strip), `Live
 **Menu-bar item**: the mark as a template image at rest (faded while offline). While a timer runs, as chosen in
 Settings › General: the project's dot and the elapsed time (default), the project too, or the mark with the dot.
 
-**Menu-bar panel (320 pt)**: header (mark, sync badge or "Synced …") · the timer card (idle: description, project,
-Start; running: project, title editable in place, elapsed time, Stop, Switch to…) · today and the week as one line
+**Menu-bar panel (320 pt, on `Theme.panel`, so the wallpaper does not tint it)**: header (mark; on the right a dot and "Synced …", "Offline" or "Signed out") · the timer card (idle, in a `Theme.well`: description, project,
+a play button; running: project, title editable in place, elapsed time, Stop, Switch to…) · today and the week as one line
 over a thin ribbon · Continue: the last four distinct sessions, a click or ⌘1–⌘4 starts one again · "N to review"
 when anything waits · then menu items with their keys: Search or record (the palette's shortcut), Add a session ⌘N,
 Open Ballast on the web ⌘O, Settings ⌘,, Quit ⌘Q. No more than that.

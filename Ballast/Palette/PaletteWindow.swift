@@ -11,6 +11,7 @@ final class PaletteWindow {
     private var monitor: Any?
     private var controller: PaletteController?
     private static let radius: CGFloat = 18
+    private static let margin: CGFloat = 24
 
     var isVisible: Bool { panel?.isVisible == true }
 
@@ -27,17 +28,23 @@ final class PaletteWindow {
         controller.close = { [weak self] in self?.close() }
         self.controller = controller
         let host = NSHostingView(rootView: Self.content(controller))
-        host.sizingOptions = [.preferredContentSize]
+        // A fixed size, set before placing: a size that grows after layout would push the panel off centre.
+        let size = NSSize(
+            width: CommandPalette.width + 2 * Self.margin, height: CommandPalette.height + 2 * Self.margin)
+        host.sizingOptions = []
+        host.frame = NSRect(origin: .zero, size: size)
         panel.contentView = host
-        panel.setContentSize(host.fittingSize)
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main {
-            let frame = screen.visibleFrame
+        panel.setContentSize(size)
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        if let frame = screen?.visibleFrame {
             panel.setFrameOrigin(
-                NSPoint(
-                    x: frame.midX - panel.frame.width / 2, y: frame.maxY - frame.height * 0.2 - panel.frame.height))
+                NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - frame.height * 0.18 - size.height + Self.margin)
+            )
         }
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
+        // The field can only take focus once the panel is key: ask again then.
+        DispatchQueue.main.async { controller.focusRequest += 1 }
         listen()
     }
 
@@ -94,7 +101,7 @@ final class PaletteWindow {
             .glass(.panel, radius: radius)
             .lightRing(Theme.accent, radius: radius)
             .panelShadow()
-            .padding(24)
+            .padding(margin)
             .tint(Theme.accent)
     }
 }

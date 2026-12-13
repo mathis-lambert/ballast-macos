@@ -12,6 +12,9 @@ enum Theme {
     static let divider = Color.primary.opacity(0.08)
     static let hairline = Color.primary.opacity(0.06)
     static let cardRadius: CGFloat = 12
+    /// The menu-bar panel's surface, and a well inside it.
+    static let panel = Color(light: 0xF6F6F7, dark: 0x1E1E21)
+    static let well = Color(light: 0xFFFFFF, dark: 0x27272B)
     static let rowRadius: CGFloat = 8
 }
 
@@ -127,7 +130,7 @@ private struct HoverHighlight: ViewModifier {
         content
             .background(
                 RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
-                    .fill(Color.primary.opacity(hovered ? 0.045 : 0))
+                    .fill(Color.primary.opacity(hovered ? 0.07 : 0))
             )
             .contentShape(RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous))
             .onHover { hovered = $0 }

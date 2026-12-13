@@ -78,6 +78,8 @@ final class PaletteController {
     /// The editor was where the palette opened: Escape closes instead of going back.
     var openedOnEditor = false
     var saveSignal = 0
+    /// Bumped by the window once it is key, so the search field takes focus.
+    var focusRequest = 0
 
     init(model: AppModel, editor: EntryEditorRequest? = nil) {
         self.model = model
@@ -385,9 +387,13 @@ final class PaletteController {
                     ) { [unowned self] in model.delete(entry) })
             }
             return PaletteItem(
-                id: "session-\(entry.id)", section: .recent, title: entry.displayTitle,
-                subtitle:
-                    "\(model.label(entry.projectId)) · \(Display.shortDay(entry.startedAt, zone: model.timeZone))",
+                id: "session-\(entry.id)", section: .recent,
+                title: entry.title.isEmpty ? model.project(entry.projectId)?.name ?? "" : entry.title,
+                subtitle: [
+                    entry.title.isEmpty
+                        ? model.client(ofProject: entry.projectId)?.name ?? "" : model.label(entry.projectId),
+                    Display.shortDay(entry.startedAt, zone: model.timeZone),
+                ].filter { !$0.isEmpty }.joined(separator: " · "),
                 symbol: "circle.fill", tint: model.project(entry.projectId)?.tint,
                 accessory: Display.duration(entry.seconds(at: model.now)), keywords: "continue resume",
                 actions: actions)
@@ -575,6 +581,8 @@ struct CommandPalette: View {
         .animation(Motion.quick, value: palette.actionsOpen)
         .animation(Motion.shell, value: palette.editor?.id)
         .onAppear { focused = true }
+        .onChange(of: palette.focusRequest) { focused = true }
+        .onChange(of: palette.editor?.id) { if palette.editor == nil { focused = true } }
     }
 
     private var searchField: some View {

@@ -29,6 +29,8 @@ struct MenuBarPanel: View {
             footer.padding(6)
         }
         .frame(width: 320)
+        // An even surface: the menu-bar window's glass lets the wallpaper tint everything otherwise.
+        .background(Theme.panel)
         .onAppear {
             model.reload()
             model.kick()
@@ -40,12 +42,8 @@ struct MenuBarPanel: View {
         HStack(spacing: 7) {
             BrandMark().fill(.primary, style: FillStyle(eoFill: true)).frame(width: 9, height: 13)
             Text("Ballast").font(.headline)
-            SyncBadge(model: model)
             Spacer()
-            if let last = model.lastSync, model.connection == .online, model.pending == 0 {
-                Text("Synced \(last.formatted(.relative(presentation: .named)))")
-                    .font(.caption).foregroundStyle(.tertiary).lineLimit(1)
-            }
+            SyncStatus(model: model)
         }
     }
 
@@ -117,21 +115,26 @@ struct TimerCard: View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("What are you working on?", text: $model.timerTitle)
                 .textFieldStyle(.plain)
+                .font(.body)
                 .onSubmit(model.toggleTimer)
                 .accessibilityLabel("Description")
+                .padding(.horizontal, 2)
             HStack(spacing: 8) {
                 ProjectPicker(
                     model: model,
                     selection: Binding(get: { model.nextTimerProject }, set: { model.timerProject = $0 }))
                 Button(action: model.toggleTimer) {
-                    Label("Start", systemImage: "play.fill")
+                    Image(systemName: "play.fill").frame(width: 14)
                 }
                 .buttonStyle(.primary)
                 .disabled(model.nextTimerProject == nil)
                 .help("Start the timer (\(ShortcutText.toggleTimer))")
+                .accessibilityLabel("Start")
             }
         }
-        .card(padding: 12)
+        .padding(12)
+        .background(Theme.well, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.hairline))
     }
 
     private func running(_ entry: TimeEntry) -> some View {
@@ -293,14 +296,19 @@ private struct ResumeRow: View {
                 }
                 .frame(width: 12)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(entry.displayTitle).lineLimit(1)
-                        .foregroundStyle(entry.title.isEmpty ? .secondary : .primary)
-                    Text(model.label(entry.projectId)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    // Without a description, the project is the title: no column of "No description".
+                    Text(entry.title.isEmpty ? model.project(entry.projectId)?.name ?? "" : entry.title)
+                        .lineLimit(1)
+                    Text(
+                        entry.title.isEmpty
+                            ? model.client(ofProject: entry.projectId)?.name ?? "" : model.label(entry.projectId)
+                    )
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 Text(verbatim: "⌘\(key)").font(.callout).foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 8).frame(height: 38)
+            .padding(.horizontal, 8).frame(height: 36)
             .hoverHighlight()
         }
         .buttonStyle(.plain)
@@ -337,25 +345,43 @@ private struct ReviewRow: View {
     }
 }
 
-/// Online, syncing, offline with what is waiting.
-struct SyncBadge: View {
+/// Online, syncing, offline with what is waiting: a dot and a few words, on the right of the header.
+struct SyncStatus: View {
     let model: AppModel
     var body: some View {
+        if let (text, tint) = state {
+            HStack(spacing: 5) {
+                Circle().fill(tint).frame(width: 6, height: 6)
+                Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .help(help)
+        }
+    }
+
+    private var state: (String, Color)? {
         switch model.connection {
         case .offline:
-            Badge(
-                text: model.pending > 0
+            (
+                model.pending > 0
                     ? String(localized: "Offline · \(model.pending) waiting") : String(localized: "Offline"),
-                tint: Theme.warning
+                Theme.warning
             )
-            .help("The server can’t be reached. Edits are kept on this Mac and sent when it answers.")
-        case .expired:
-            Badge(text: String(localized: "Signed out"), tint: Theme.danger)
-        case .online where model.pending > 0:
-            Badge(text: String(localized: "\(model.pending) to send"))
-        default:
-            EmptyView()
+        case .expired: (String(localized: "Signed out"), Theme.danger)
+        case .online where model.pending > 0: (String(localized: "\(model.pending) to send"), Theme.accent)
+        case .online:
+            model.lastSync.map {
+                (String(localized: "Synced \($0.formatted(.relative(presentation: .named)))"), Theme.positive)
+            }
+        default: nil
         }
+    }
+
+    private var help: String {
+        if case .offline = model.connection {
+            return String(
+                localized: "The server can’t be reached. Edits are kept on this Mac and sent when it answers.")
+        }
+        return ""
     }
 }
 

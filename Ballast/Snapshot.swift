@@ -50,6 +50,12 @@
                             appearance: appearance, to: "\(dir)/settings-\(name).png",
                             size: NSSize(width: 540, height: 640))
                     }
+                    model.simulateIdle()
+                    for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                        render(
+                            MenuBarPanel(model: model, activity: activity), appearance: appearance,
+                            to: "\(dir)/panel-idle-\(name).png")
+                    }
                     FileManager.default.createFile(atPath: "\(dir)/done", contents: nil)
                 }
             }
