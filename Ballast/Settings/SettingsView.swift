@@ -7,12 +7,13 @@ import SwiftUI
 struct SettingsView: View {
     let model: AppModel
     let activity: ActivityCenter
+    let hotkeys: Hotkeys
     let updater: AppUpdater
 
     var body: some View {
         TabView {
-            Tab("Account", systemImage: "person.crop.circle") { AccountSettings(model: model) }
-            Tab("Shortcuts", systemImage: "keyboard") { ShortcutSettings() }
+            Tab("General", systemImage: "gearshape") { AccountSettings(model: model) }
+            Tab("Shortcuts", systemImage: "keyboard") { ShortcutSettings(model: model, hotkeys: hotkeys) }
             Tab("Suggestions", systemImage: "sparkles") { ActivitySettings(model: model, activity: activity) }
             Tab("Updates", systemImage: "arrow.triangle.2.circlepath") { UpdateSettings(updater: updater) }
         }
@@ -56,6 +57,9 @@ private struct AccountSettings: View {
                 .font(.subheadline).foregroundStyle(.secondary)
             }
             Section {
+                Picker("While a timer runs, the menu bar shows", selection: $model.menuBarStyle) {
+                    ForEach(MenuBarStyle.allCases) { Text($0.title).tag($0) }
+                }
                 Toggle("Open at login", isOn: $openAtLogin)
                     .onChange(of: openAtLogin) { _, on in
                         try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
@@ -78,14 +82,65 @@ private struct AccountSettings: View {
     }
 }
 
-private struct ShortcutSettings: View {
+struct ShortcutSettings: View {
+    let model: AppModel
+    let hotkeys: Hotkeys
+    @State private var adding: UUID?
+
     var body: some View {
         Form {
             Section {
+                KeyboardShortcuts.Recorder("Open the palette", name: .palette)
                 KeyboardShortcuts.Recorder("Start or stop the timer", name: .toggleTimer)
-                KeyboardShortcuts.Recorder("Quick entry", name: .quickEntry)
+                KeyboardShortcuts.Recorder("Continue the last session", name: .resumeLast)
+                KeyboardShortcuts.Recorder("Add a session", name: .newSession)
+            } header: {
+                Text("From any app")
             } footer: {
-                Text("These work from any app.").foregroundStyle(.secondary)
+                Text("Shortcuts that act without a window confirm at the bottom of the screen.")
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                ForEach(hotkeys.projects, id: \.self) { id in
+                    HStack {
+                        ProjectMark(tint: model.project(id)?.tint ?? .secondary, size: 8)
+                        Text(model.project(id) == nil ? String(localized: "Unknown project") : model.label(id))
+                            .foregroundStyle(model.project(id)?.archived == false ? .primary : .secondary)
+                        Spacer()
+                        KeyboardShortcuts.Recorder(for: .project(id))
+                        Button("Remove", systemImage: "minus.circle") { hotkeys.remove(id) }
+                            .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    }
+                }
+                Picker("Add a project", selection: $adding) {
+                    Text("Choose…").tag(UUID?.none)
+                    ForEach(model.activeProjects.filter { !hotkeys.projects.contains($0.id) }) {
+                        Text(model.label($0.id)).tag(Optional($0.id))
+                    }
+                }
+                .onChange(of: adding) { _, id in
+                    if let id { hotkeys.add(id) }
+                    adding = nil
+                }
+            } header: {
+                Text("Projects")
+            } footer: {
+                Text("A project’s shortcut starts it, switching from whatever runs; pressed again, it stops.")
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("Return", value: String(localized: "Run the first action"))
+                LabeledContent("⌘Return", value: String(localized: "Run the second action"))
+                LabeledContent("⌘K", value: String(localized: "Show every action"))
+                LabeledContent("⌘E · ⌘D · ⌘⌫", value: String(localized: "Edit, duplicate, delete"))
+                LabeledContent("⌘N", value: String(localized: "Add a session"))
+            } header: {
+                Text("In the palette")
+            } footer: {
+                Text(
+                    "Type a session to record it: “1h30 review Acme”, “9-10h standup Globex”, “yesterday 2h audit”. A project alone starts its timer."
+                )
+                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

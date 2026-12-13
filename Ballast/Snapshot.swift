@@ -2,46 +2,53 @@
     import AppKit
     import SwiftUI
 
-    /// Debug builds only: with `BALLAST_SNAPSHOT_DIR` set, renders the menu-bar panel, each place of the main
-    /// window, the command palette and the session editor in offscreen windows (light and dark) to PNG files
-    /// there, so the interface can be checked without capturing the screen. `BALLAST_SNAPSHOT_SIGNED_IN=1`
-    /// shows the signed-in interface over the local mirror without a server.
+    /// Debug builds only: with `BALLAST_SNAPSHOT_DIR` set, renders the menu-bar panel, the palette (its list,
+    /// a typed session, the actions of a line, the session form), the HUD and the shortcut settings in
+    /// offscreen windows (light and dark) to PNG files there, so the interface can be checked without capturing
+    /// the screen. `BALLAST_SNAPSHOT_SIGNED_IN=1` shows the signed-in interface over the local mirror without a
+    /// server.
     @MainActor
     enum Snapshot {
         static func startIfRequested(model: AppModel, activity: ActivityCenter) {
             let environment = ProcessInfo.processInfo.environment
             guard let dir = environment["BALLAST_SNAPSHOT_DIR"] else { return }
             if environment["BALLAST_SNAPSHOT_SIGNED_IN"] == "1" { model.simulateSignedIn() }
-            // Show the inspector, the widest state of the Sessions page.
-            SessionsView.inspectorAtFirst = true
             Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { _ in
                 Task { @MainActor in
-                    let window = NSSize(width: 1240, height: 800)
+                    let hotkeys = Hotkeys(model: model)
+                    if let first = model.recentProjects.first { hotkeys.add(first) }
                     for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                         render(
                             MenuBarPanel(model: model, activity: activity), appearance: appearance,
                             to: "\(dir)/panel-\(name).png")
-                        for section in MainSection.allCases {
-                            model.section = section
-                            render(
-                                MainWindow(model: model, activity: activity), appearance: appearance,
-                                to: "\(dir)/\(section.rawValue)-\(name).png", size: window)
-                        }
-                        // The narrowest window: nothing may need more room than it has.
-                        for section in MainSection.allCases {
-                            model.section = section
-                            render(
-                                MainWindow(model: model, activity: activity), appearance: appearance,
-                                to: "\(dir)/\(section.rawValue)-narrow-\(name).png",
-                                size: NSSize(width: 900, height: 560))
-                        }
-                        model.section = .today
+                        let list = PaletteController(model: model)
+                        render(PaletteWindow.content(list), appearance: appearance, to: "\(dir)/palette-\(name).png")
+                        let typed = PaletteController(model: model)
+                        typed.query = "1h30 review Acme"
                         render(
-                            CommandPalette(model: model, close: {}).glass(.panel, radius: 18).padding(30),
-                            appearance: appearance, to: "\(dir)/palette-\(name).png")
+                            PaletteWindow.content(typed), appearance: appearance,
+                            to: "\(dir)/palette-typed-\(name).png")
+                        let actions = PaletteController(model: model)
+                        actions.highlighted = model.running == nil ? 0 : 1 + model.inboxCount
+                        actions.actionsOpen = true
                         render(
-                            EntryEditor(model: model, request: EntryEditorRequest(entry: model.calendarEntries.last)),
-                            appearance: appearance, to: "\(dir)/editor-\(name).png")
+                            PaletteWindow.content(actions), appearance: appearance,
+                            to: "\(dir)/palette-actions-\(name).png")
+                        let editor = PaletteController(
+                            model: model, editor: EntryEditorRequest(entry: model.resumable.first))
+                        render(
+                            PaletteWindow.content(editor), appearance: appearance,
+                            to: "\(dir)/palette-editor-\(name).png")
+                        render(
+                            HUDView(
+                                toast: Toast(
+                                    message: String(localized: "Timer started"), detail: "Hybird · Agent platform",
+                                    symbol: "play.circle.fill"), undo: {}),
+                            appearance: appearance, to: "\(dir)/hud-\(name).png")
+                        render(
+                            ShortcutSettings(model: model, hotkeys: hotkeys),
+                            appearance: appearance, to: "\(dir)/settings-\(name).png",
+                            size: NSSize(width: 540, height: 640))
                     }
                     FileManager.default.createFile(atPath: "\(dir)/done", contents: nil)
                 }

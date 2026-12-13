@@ -31,40 +31,24 @@ final class AppModel {
     /// Live sessions of the current week (working days, Monday first).
     private(set) var week: [TimeEntry] = []
     private(set) var recent: [TimeEntry] = []
-    /// Any day of the week the calendar window shows.
-    var calendarAnchor = Date.now {
-        didSet { loadCalendar() }
-    }
-    /// Sessions overlapping the calendar's week, deleted ones left out.
-    private(set) var calendarEntries: [TimeEntry] = []
-    private(set) var budgets: [BudgetUsage] = []
-    private(set) var unbilled: [Totals.Unbilled] = []
     private(set) var overwritten: [Overwritten] = []
     private(set) var suggestions: [Suggestion] = []
     private(set) var pending = 0
     private(set) var lastSync: Date?
     private(set) var lastError: String?
     var signInError: String?
-    /// Ticks every few seconds while a timer runs, for the menu-bar reading and the budget.
+    /// Ticks every few seconds while a timer runs, for the menu-bar reading.
     private(set) var now = Date.now
 
     var timerTitle = ""
     var timerProject: UUID?
 
-    // MARK: Window state (where the main window is, what floats over it)
-
-    /// The main window's sidebar section.
-    var section: MainSection = .today
-    /// The project the Sessions list is narrowed to.
-    var sessionProject: UUID?
-    /// The session editor sheet over the main window.
-    var editor: EntryEditorRequest?
-    /// The command palette over the main window.
-    var paletteVisible = false
-    /// The last action that can be taken back, shown for a few seconds.
-    private(set) var toast: Toast?
-    /// Set by a scene view that can open windows; the floating panels have none of their own.
-    @ObservationIgnored var openMainWindow: (() -> Void)?
+    /// How the menu-bar item reads while a timer runs.
+    var menuBarStyle: MenuBarStyle {
+        didSet { UserDefaults.standard.set(menuBarStyle.rawValue, forKey: "menuBarStyle") }
+    }
+    /// What the interface shows on the model's behalf: the HUD and the session editor (set by the app).
+    @ObservationIgnored var present = Presenter()
 
     /// The business time zone. The server does not publish it, so it defaults to this Mac's.
     var timeZone: TimeZone {
@@ -85,6 +69,7 @@ final class AppModel {
         self.store = store
         self.transport = transport
         timeZone = UserDefaults.standard.string(forKey: "timeZone").flatMap(TimeZone.init(identifier:)) ?? .current
+        menuBarStyle = UserDefaults.standard.string(forKey: "menuBarStyle").flatMap(MenuBarStyle.init) ?? .time
         var stored = UserDefaults.standard.data(forKey: "account")
         #if DEBUG
             // Snapshots render the local mirror only: never the account signed in on this Mac.
@@ -139,71 +124,44 @@ final class AppModel {
 
     func seconds(_ entries: [TimeEntry]) -> TimeInterval { entries.reduce(0) { $0 + $1.seconds(at: now) } }
 
-    var weekDays: [(day: Date, seconds: TimeInterval)] {
-        let days = workingDay.days(ofWeekContaining: now)
-        return Array(zip(days, Totals.seconds(byDay: days, entries: week, day: workingDay, now: now)))
-    }
+    /// This week's total, running session included.
+    var weekSeconds: TimeInterval { seconds(week) }
 
-    /// The contract of the running session's client (or project), else of the last project tracked.
-    var currentBudget: (budget: BudgetUsage, used: TimeInterval)? {
-        guard let projectId = running?.projectId ?? nextTimerProject, let project = project(projectId) else {
-            return budgets.first.map {
-                ($0, Totals.budgetSeconds($0, entries: recentForBudgets, projects: projects, day: workingDay, now: now))
-            }
-        }
-        let budget =
-            budgets.first { $0.projectId == projectId }
-            ?? budgets.first { $0.clientId == project.clientId && $0.projectId == nil }
-        return budget.map {
-            ($0, Totals.budgetSeconds($0, entries: recentForBudgets, projects: projects, day: workingDay, now: now))
-        }
-    }
-
-    /// Live sessions of the last 100 days, oldest first: enough for a quarter's contract and the insights.
+    /// Live sessions of the last 100 days, oldest first.
     private(set) var history: [TimeEntry] = []
-    private var recentForBudgets: [TimeEntry] { history }
 
     /// Distinct projects tracked lately, most recent first, archived ones left out.
-    var recentProjects: [(projectId: UUID, title: String)] {
+    var recentProjects: [UUID] {
         var seen = Set<UUID>()
-        var result: [(UUID, String)] = []
-        for entry in recent where !seen.contains(entry.projectId) && project(entry.projectId)?.archived == false {
-            seen.insert(entry.projectId)
-            result.append((entry.projectId, entry.title))
+        return recent.compactMap { entry in
+            guard project(entry.projectId)?.archived == false, seen.insert(entry.projectId).inserted else {
+                return nil
+            }
+            return entry.projectId
         }
-        return result
+    }
+
+    /// The last finished sessions worth continuing: one per project and description, most recent first.
+    var resumable: [TimeEntry] {
+        var seen = Set<String>()
+        return recent.filter { entry in
+            !entry.isRunning && project(entry.projectId)?.archived == false
+                && seen.insert("\(entry.projectId)|\(entry.title.lowercased())").inserted
+        }
     }
 
     /// What waits for a decision: suggestions and replaced versions.
     var inboxCount: Int { suggestions.count + overwritten.count }
 
-    /// Seconds tracked on each project since `start`, running session included.
-    func seconds(byProject entries: [TimeEntry]) -> [(projectId: UUID, seconds: TimeInterval)] {
-        Dictionary(grouping: entries, by: \.projectId)
-            .map { ($0.key, seconds($0.value)) }
-            .sorted { $0.1 > $1.1 }
+    // MARK: Presenting
+
+    func edit(_ entry: TimeEntry) { present.editor(EntryEditorRequest(entry: entry)) }
+    func newSession(projectId: UUID? = nil) { present.editor(EntryEditorRequest(projectId: projectId)) }
+    func showToast(
+        _ message: String, detail: String? = nil, symbol: String = "checkmark.circle.fill", undo: (() -> Void)? = nil
+    ) {
+        present.toast(Toast(message: message, detail: detail, symbol: symbol, undo: undo))
     }
-
-    // MARK: Navigation
-
-    /// Brings the main window forward on `section`.
-    func show(_ section: MainSection) {
-        self.section = section
-        openMainWindow?()
-        NSApp.activate()
-    }
-
-    func showSessions(of projectId: UUID?) {
-        sessionProject = projectId
-        show(.sessions)
-    }
-
-    func edit(_ entry: TimeEntry) { editor = EntryEditorRequest(entry: entry) }
-
-    func showToast(_ message: String, undo: (() -> Void)? = nil) {
-        toast = Toast(message: message, undo: undo)
-    }
-    func clearToast(_ id: UUID) { if toast?.id == id { toast = nil } }
 
     // MARK: Timer
 
@@ -250,35 +208,6 @@ final class AppModel {
         showToast(String(localized: "Session duplicated"))
     }
 
-    /// Applies a drag in the calendar. Billed and running sessions don't move, and none moves into the future.
-    func move(_ entry: TimeEntry, _ move: CalendarMove) {
-        guard !entry.isBilled, !entry.isRunning, !move.isNone else { return }
-        let moved = move.applied(to: entry, calendar: workingDay.calendar)
-        guard let end = moved.endedAt, end <= .now.addingTimeInterval(60) else {
-            lastError = String(localized: "A session can’t be in the future.")
-            return
-        }
-        save(moved)
-    }
-
-    // MARK: Calendar
-
-    var calendarWeek: DateInterval { workingDay.week(containing: calendarAnchor) }
-    var calendarDays: [DateInterval] {
-        workingDay.days(ofWeekContaining: calendarAnchor).map { workingDay.interval(containing: $0) }
-    }
-    func showCalendarWeek(_ offset: Int) {
-        if offset == 0 {
-            calendarAnchor = .now
-        } else if let next = workingDay.calendar.date(byAdding: .day, value: 7 * offset, to: calendarAnchor) {
-            calendarAnchor = next
-        }
-    }
-    private func loadCalendar() {
-        let week = calendarWeek
-        calendarEntries = (try? store.entries(in: week)) ?? []
-    }
-
     func rename(_ entry: TimeEntry, _ title: String) {
         var entry = entry
         entry.title = title
@@ -313,11 +242,16 @@ final class AppModel {
     // MARK: Suggestions (accepted ones become sessions)
 
     func accept(_ suggestion: Suggestion, projectId: UUID) {
+        accept(
+            suggestion,
+            as: TimeEntry(
+                projectId: projectId, title: suggestion.title, startedAt: suggestion.start, endedAt: suggestion.end))
+    }
+
+    /// Records the suggestion as `entry`, edited or not.
+    func accept(_ suggestion: Suggestion, as entry: TimeEntry) {
         perform {
-            try store.save(
-                TimeEntry(
-                    projectId: projectId, title: suggestion.title, startedAt: suggestion.start, endedAt: suggestion.end)
-            )
+            try store.save(entry)
             try store.settle(suggestion.id, as: .accepted)
         }
     }
@@ -369,9 +303,6 @@ final class AppModel {
             history = try store.entries(
                 in: DateInterval(start: .now.addingTimeInterval(-100 * 86_400), end: .now.addingTimeInterval(86_400)))
             recent = Array(history.reversed().prefix(50))
-            loadCalendar()
-            budgets = store.meta("budgets") ?? []
-            unbilled = Totals.unbilled(entries: try store.allLiveEntries(), projects: projects)
             overwritten = try store.overwritten()
             suggestions = try store.pendingSuggestions()
             pending = try store.pendingCount()
@@ -381,9 +312,6 @@ final class AppModel {
         }
         now = .now
     }
-
-    /// Moves the clock the views read; the calendar calls it once a minute while it is open.
-    func tick() { now = .now }
 
     #if DEBUG
         /// Snapshots only: shows the signed-in interface over the local mirror, without a server.

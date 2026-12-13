@@ -1,26 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@\n%@\nBilled: read-only": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@\n%2$@\nFacturée : lecture seule"
-          }
-        }
-      }
-    },
-    "%@\n%@\nClick to edit": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@\n%2$@\nCliquez pour modifier"
-          }
-        }
-      }
-    },
     "%@ for %@ while the timer ran": {
       "localizations": {
         "fr": {
@@ -31,212 +11,12 @@
         }
       }
     },
-    "%@ of the time is billable": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ du temps est facturable"
-          }
-        }
-      }
-    },
-    "%@ tracked over %lld sessions": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ tracked over %#@n@"
-          },
-          "substitutions": {
-            "n": {
-              "argNum": 2,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg session"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg sessions"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ suivies sur %#@n@"
-          },
-          "substitutions": {
-            "n": {
-              "argNum": 2,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg session"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg sessions"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%@ · %@": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ · %2$@"
-          }
-        }
-      }
-    },
-    "%@, %@, %@": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@, %2$@, %3$@"
-          }
-        }
-      }
-    },
-    "%@, %@: %lld min in this period": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@, %2$@ : %3$lld min sur cette période"
-          }
-        }
-      }
-    },
     "%@: %lld commits of the last 7 days, %lld new suggestions": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ : commits des 7 derniers jours : %2$lld, nouvelles suggestions : %3$lld"
-          }
-        }
-      }
-    },
-    "%lld active projects for %lld clients": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%#@p@ for %#@c@"
-          },
-          "substitutions": {
-            "c": {
-              "argNum": 2,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg client"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg clients"
-                    }
-                  }
-                }
-              }
-            },
-            "p": {
-              "argNum": 1,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg active project"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg active projects"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%#@p@ pour %#@c@"
-          },
-          "substitutions": {
-            "c": {
-              "argNum": 2,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg client"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg clients"
-                    }
-                  }
-                }
-              }
-            },
-            "p": {
-              "argNum": 1,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg projet actif"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg projets actifs"
-                    }
-                  }
-                }
-              }
-            }
           }
         }
       }
@@ -281,46 +61,6 @@
         }
       }
     },
-    "%lld days left in this period": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld day left in this period"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld days left in this period"
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld jour restant sur cette période"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld jours restants sur cette période"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld replaced": {
       "localizations": {
         "en": {
@@ -354,166 +94,6 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld remplacées"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld sessions over %lld days": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%#@s@ over %#@d@"
-          },
-          "substitutions": {
-            "d": {
-              "argNum": 2,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg day"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg days"
-                    }
-                  }
-                }
-              }
-            },
-            "s": {
-              "argNum": 1,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg session"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg sessions"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%#@s@ sur %#@d@"
-          },
-          "substitutions": {
-            "d": {
-              "argNum": 2,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg jour"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg jours"
-                    }
-                  }
-                }
-              }
-            },
-            "s": {
-              "argNum": 1,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg session"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg sessions"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld sessions · %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%#@s@ · %2$@"
-          },
-          "substitutions": {
-            "s": {
-              "argNum": 1,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg session"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg sessions"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%#@s@ · %2$@"
-          },
-          "substitutions": {
-            "s": {
-              "argNum": 1,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg session"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg sessions"
-                    }
-                  }
                 }
               }
             }
@@ -611,32 +191,22 @@
         }
       }
     },
-    "90 days": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "90 jours"
-          }
-        }
-      }
-    },
-    "A blank page": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une page blanche"
-          }
-        }
-      }
-    },
     "A later edit on another device replaced this Mac’s (%@).": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Une modification plus récente sur un autre appareil a remplacé celle de ce Mac (%@)."
+          }
+        }
+      }
+    },
+    "A project’s shortcut starts it, switching from whatever runs; pressed again, it stops.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le raccourci d’un projet le démarre, en basculant depuis ce qui tourne ; pressé à nouveau, il l’arrête."
           }
         }
       }
@@ -657,16 +227,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Un minuteur a tourné inhabituellement longtemps"
-          }
-        }
-      }
-    },
-    "Account": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compte"
           }
         }
       }
@@ -701,16 +261,6 @@
         }
       }
     },
-    "Add a Session…": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajouter une session…"
-          }
-        }
-      }
-    },
     "Add a description": {
       "localizations": {
         "fr": {
@@ -721,12 +271,12 @@
         }
       }
     },
-    "Add a finished session (⌘N)": {
+    "Add a project": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajouter une session terminée (⌘N)"
+            "value": "Ajouter un projet"
           }
         }
       }
@@ -751,6 +301,16 @@
         }
       }
     },
+    "Add a session…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une session…"
+          }
+        }
+      }
+    },
     "Add session": {
       "localizations": {
         "fr": {
@@ -761,92 +321,22 @@
         }
       }
     },
+    "Add to %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter à %@"
+          }
+        }
+      }
+    },
     "After %lld minutes": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Après %lld minutes"
-          }
-        }
-      }
-    },
-    "All": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toutes"
-          }
-        }
-      }
-    },
-    "All %lld sessions": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "All %lld sessions"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "All %lld sessions"
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Les %lld sessions"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Les %lld sessions"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "All caught up.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tout est à jour."
-          }
-        }
-      }
-    },
-    "All clients": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tous les clients"
-          }
-        }
-      }
-    },
-    "All projects": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tous les projets"
           }
         }
       }
@@ -871,12 +361,12 @@
         }
       }
     },
-    "Archived": {
+    "Back (esc)": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archivés"
+            "value": "Retour (esc)"
           }
         }
       }
@@ -891,12 +381,12 @@
         }
       }
     },
-    "Ballast keeps the rate the session was recorded with while its project stays the same.": {
+    "Ballast, offline": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ballast garde le taux de la session tant que son projet ne change pas."
+            "value": "Ballast, hors ligne"
           }
         }
       }
@@ -921,26 +411,6 @@
         }
       }
     },
-    "Billable value": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Valeur facturable"
-          }
-        }
-      }
-    },
-    "Billed": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Facturées"
-          }
-        }
-      }
-    },
     "Billed by an issued invoice: the invoiced version stays.": {
       "localizations": {
         "fr": {
@@ -961,52 +431,12 @@
         }
       }
     },
-    "Billed: read-only": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Facturée : lecture seule"
-          }
-        }
-      }
-    },
-    "Budget": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volume"
-          }
-        }
-      }
-    },
     "Business time zone": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Fuseau de l’entreprise"
-          }
-        }
-      }
-    },
-    "By client": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Par client"
-          }
-        }
-      }
-    },
-    "Calendar": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calendrier"
           }
         }
       }
@@ -1091,26 +521,6 @@
         }
       }
     },
-    "Clear": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Effacer"
-          }
-        }
-      }
-    },
-    "Clear filters": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Effacer les filtres"
-          }
-        }
-      }
-    },
     "Clear what was observed": {
       "localizations": {
         "fr": {
@@ -1131,32 +541,12 @@
         }
       }
     },
-    "Command Palette…": {
+    "Commands": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Palette de commandes…"
-          }
-        }
-      }
-    },
-    "Command palette": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Palette de commandes"
-          }
-        }
-      }
-    },
-    "Command palette…": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Palette de commandes…"
+            "value": "Commandes"
           }
         }
       }
@@ -1191,6 +581,16 @@
         }
       }
     },
+    "Continue %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprendre « %@ »"
+          }
+        }
+      }
+    },
     "Continue in the browser": {
       "localizations": {
         "fr": {
@@ -1201,12 +601,12 @@
         }
       }
     },
-    "Contract %@ → %@": {
+    "Continue the last session": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Contrat %1$@ → %2$@"
+            "value": "Reprendre la dernière session"
           }
         }
       }
@@ -1231,32 +631,12 @@
         }
       }
     },
-    "Daily average": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Moyenne par jour"
-          }
-        }
-      }
-    },
     "Date": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Date"
-          }
-        }
-      }
-    },
-    "Day": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jour"
           }
         }
       }
@@ -1291,6 +671,16 @@
         }
       }
     },
+    "Discard the timer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abandonner le minuteur"
+          }
+        }
+      }
+    },
     "Dismiss": {
       "localizations": {
         "fr": {
@@ -1311,12 +701,12 @@
         }
       }
     },
-    "Edit": {
+    "Edit before adding…": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modifier"
+            "value": "Modifier avant d’ajouter…"
           }
         }
       }
@@ -1331,12 +721,32 @@
         }
       }
     },
+    "Edit, duplicate, delete": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier, dupliquer, supprimer"
+          }
+        }
+      }
+    },
     "Edit…": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Modifier…"
+          }
+        }
+      }
+    },
+    "Elapsed time": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temps écoulé"
           }
         }
       }
@@ -1381,22 +791,22 @@
         }
       }
     },
-    "Filter projects": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filtrer les projets"
-          }
-        }
-      }
-    },
     "From": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Début"
+          }
+        }
+      }
+    },
+    "From any app": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depuis n’importe quelle app"
           }
         }
       }
@@ -1411,62 +821,22 @@
         }
       }
     },
-    "Go": {
+    "General": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aller"
+            "value": "Général"
           }
         }
       }
     },
-    "Go to": {
+    "Icon only": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aller à"
-          }
-        }
-      }
-    },
-    "Hours": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Heures"
-          }
-        }
-      }
-    },
-    "Hours over the last eight weeks": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Heures des huit dernières semaines"
-          }
-        }
-      }
-    },
-    "Hours per day": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Heures par jour"
-          }
-        }
-      }
-    },
-    "Hover a cell to see its time.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Survolez une case pour voir son temps."
+            "value": "Icône seule"
           }
         }
       }
@@ -1481,42 +851,12 @@
         }
       }
     },
-    "Inbox": {
+    "In the palette": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "À traiter"
-          }
-        }
-      }
-    },
-    "Inbox zero": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rien à traiter"
-          }
-        }
-      }
-    },
-    "Insights": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Statistiques"
-          }
-        }
-      }
-    },
-    "Inspector": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inspecteur"
+            "value": "Dans la palette"
           }
         }
       }
@@ -1551,42 +891,12 @@
         }
       }
     },
-    "Longest session": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session la plus longue"
-          }
-        }
-      }
-    },
     "Mac asleep": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Mac en veille"
-          }
-        }
-      }
-    },
-    "Month": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mois"
-          }
-        }
-      }
-    },
-    "Move": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Déplacer"
           }
         }
       }
@@ -1601,52 +911,12 @@
         }
       }
     },
-    "New Session…": {
+    "Name a project to start it, or add a duration: “2h audit Globex”.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nouvelle session…"
-          }
-        }
-      }
-    },
-    "New session": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nouvelle session"
-          }
-        }
-      }
-    },
-    "New session (⌘N)": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nouvelle session (⌘N)"
-          }
-        }
-      }
-    },
-    "New session…": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nouvelle session…"
-          }
-        }
-      }
-    },
-    "Next": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Suivant"
+            "value": "Nommez un projet pour le démarrer, ou ajoutez une durée : « 2h audit Globex »."
           }
         }
       }
@@ -1657,16 +927,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mois suivant"
-          }
-        }
-      }
-    },
-    "Next week": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semaine suivante"
           }
         }
       }
@@ -1721,16 +981,6 @@
         }
       }
     },
-    "No projects": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucun projet"
-          }
-        }
-      }
-    },
     "No results": {
       "localizations": {
         "fr": {
@@ -1751,72 +1001,12 @@
         }
       }
     },
-    "No results. Try “2h audit Globex” or a project name.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucun résultat. Essayez « 2h audit Globex » ou un nom de projet."
-          }
-        }
-      }
-    },
-    "No session selected": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucune session sélectionnée"
-          }
-        }
-      }
-    },
-    "No sessions": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucune session"
-          }
-        }
-      }
-    },
-    "No sessions in this period.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucune session sur cette période."
-          }
-        }
-      }
-    },
-    "No sessions this week.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucune session cette semaine."
-          }
-        }
-      }
-    },
     "None": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Aucun"
-          }
-        }
-      }
-    },
-    "Not billable": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Non facturable"
           }
         }
       }
@@ -1841,42 +1031,12 @@
         }
       }
     },
-    "Nothing matches “%@”. Try a project or a client.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rien ne correspond à « %@ ». Essayez un projet ou un client."
-          }
-        }
-      }
-    },
     "Nothing observed.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Rien d’observé."
-          }
-        }
-      }
-    },
-    "Nothing tracked": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rien de suivi"
-          }
-        }
-      }
-    },
-    "Nothing tracked yet today.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rien de suivi aujourd’hui."
           }
         }
       }
@@ -1911,12 +1071,12 @@
         }
       }
     },
-    "Open Ballast": {
+    "Open": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrir Ballast"
+            "value": "Ouvrir"
           }
         }
       }
@@ -1951,32 +1111,12 @@
         }
       }
     },
-    "Per day worked": {
+    "Open the palette": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Par jour travaillé"
-          }
-        }
-      }
-    },
-    "Pick a session to see and edit it here. ↑↓ moves, Return edits.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez une session pour la voir et la modifier ici. ↑↓ pour se déplacer, Retour pour modifier."
-          }
-        }
-      }
-    },
-    "Previous": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Précédent"
+            "value": "Ouvrir la palette"
           }
         }
       }
@@ -1991,22 +1131,22 @@
         }
       }
     },
-    "Previous week": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semaine précédente"
-          }
-        }
-      }
-    },
     "Project": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Projet"
+          }
+        }
+      }
+    },
+    "Project and time": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projet et temps"
           }
         }
       }
@@ -2021,42 +1161,12 @@
         }
       }
     },
-    "Projects are created in Ballast on the web and appear here once synced.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les projets se créent dans Ballast sur le web et apparaissent ici une fois synchronisés."
-          }
-        }
-      }
-    },
-    "Quick entry": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisie rapide"
-          }
-        }
-      }
-    },
     "Quit Ballast": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Quitter Ballast"
-          }
-        }
-      }
-    },
-    "Rate": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Taux"
           }
         }
       }
@@ -2071,32 +1181,12 @@
         }
       }
     },
-    "Recent projects": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Projets récents"
-          }
-        }
-      }
-    },
     "Record": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Enregistrer"
-          }
-        }
-      }
-    },
-    "Recorded": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistré"
           }
         }
       }
@@ -2141,16 +1231,6 @@
         }
       }
     },
-    "Replaced versions": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versions remplacées"
-          }
-        }
-      }
-    },
     "Repositories": {
       "localizations": {
         "fr": {
@@ -2171,32 +1251,52 @@
         }
       }
     },
-    "Resume": {
+    "Return": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reprendre"
+            "value": "Retour"
           }
         }
       }
     },
-    "Revert": {
+    "Review and add…": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Annuler les modifications"
+            "value": "Vérifier et ajouter…"
           }
         }
       }
     },
-    "Run": {
+    "Review the suggestion": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Exécuter"
+            "value": "Vérifier la suggestion"
+          }
+        }
+      }
+    },
+    "Run the first action": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancer la première action"
+          }
+        }
+      }
+    },
+    "Run the second action": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancer la deuxième action"
           }
         }
       }
@@ -2241,22 +1341,22 @@
         }
       }
     },
-    "Search or run a command…": {
+    "Search or record…": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rechercher ou lancer une commande…"
+            "value": "Rechercher ou enregistrer…"
           }
         }
       }
     },
-    "Search sessions": {
+    "Search, or type a session: “1h30 review Acme”": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rechercher des sessions"
+            "value": "Recherchez, ou tapez une session : « 1h30 relecture Acme »"
           }
         }
       }
@@ -2267,16 +1367,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rechercher…"
-          }
-        }
-      }
-    },
-    "See all": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tout voir"
           }
         }
       }
@@ -2297,6 +1387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adresse du serveur"
+          }
+        }
+      }
+    },
+    "Session added": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session ajoutée"
           }
         }
       }
@@ -2331,32 +1431,12 @@
         }
       }
     },
-    "Sessions": {
+    "Settings…": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sessions"
-          }
-        }
-      }
-    },
-    "Sessions you track appear here, grouped by day.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les sessions suivies apparaissent ici, regroupées par jour."
-          }
-        }
-      }
-    },
-    "Settings": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Réglages"
+            "value": "Réglages…"
           }
         }
       }
@@ -2371,32 +1451,22 @@
         }
       }
     },
-    "Show Project’s Sessions": {
+    "Shortcuts that act without a window confirm at the bottom of the screen.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Afficher les sessions du projet"
+            "value": "Les raccourcis qui agissent sans fenêtre confirment en bas de l’écran."
           }
         }
       }
     },
-    "Show Sessions": {
+    "Show every action": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Afficher les sessions"
-          }
-        }
-      }
-    },
-    "Show or hide the inspector (⌥⌘I)": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Afficher ou masquer l’inspecteur (⌥⌘I)"
+            "value": "Afficher toutes les actions"
           }
         }
       }
@@ -2531,42 +1601,12 @@
         }
       }
     },
-    "Start %@%@": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Démarrer %1$@%2$@"
-          }
-        }
-      }
-    },
-    "Start Timer": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Démarrer le minuteur"
-          }
-        }
-      }
-    },
     "Start a timer": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Démarrer un minuteur"
-          }
-        }
-      }
-    },
-    "Start a timer on %@": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Démarrer un minuteur sur %@"
           }
         }
       }
@@ -2607,26 +1647,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lancer le minuteur (%@)"
-          }
-        }
-      }
-    },
-    "Start the timer above, or press ⌘K and type “1h30 review Acme”.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Démarrez le minuteur ci-dessus, ou appuyez sur ⌘K et tapez « 1h30 relecture Acme »."
-          }
-        }
-      }
-    },
-    "State": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "État"
           }
         }
       }
@@ -2701,16 +1721,6 @@
         }
       }
     },
-    "Stop “%@”": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arrêter « %@ »"
-          }
-        }
-      }
-    },
     "Suggestions": {
       "localizations": {
         "fr": {
@@ -2721,22 +1731,22 @@
         }
       }
     },
-    "Suggestions from your activity and versions replaced during a sync land here. Turn sources on in Settings.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les suggestions tirées de votre activité et les versions remplacées pendant une synchronisation arrivent ici. Activez des sources dans les réglages."
-          }
-        }
-      }
-    },
     "Switch project": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Basculer de projet"
+          }
+        }
+      }
+    },
+    "Switch to this project": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basculer sur ce projet"
           }
         }
       }
@@ -2767,6 +1777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Synchronisé %@"
+          }
+        }
+      }
+    },
+    "Syncing": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisation"
           }
         }
       }
@@ -2841,16 +1861,6 @@
         }
       }
     },
-    "These work from any app.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ils fonctionnent depuis n’importe quelle app."
-          }
-        }
-      }
-    },
     "This Mac’s later edit replaced the server’s version (%@).": {
       "localizations": {
         "fr": {
@@ -2867,16 +1877,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cette réponse de connexion ne correspond pas à la demande. Réessayez."
-          }
-        }
-      }
-    },
-    "This week": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cette semaine"
           }
         }
       }
@@ -2931,16 +1931,6 @@
         }
       }
     },
-    "Timer": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minuteur"
-          }
-        }
-      }
-    },
     "Timer running": {
       "localizations": {
         "fr": {
@@ -2957,6 +1947,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Minuteur en cours, %@"
+          }
+        }
+      }
+    },
+    "Timer started": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuteur démarré"
           }
         }
       }
@@ -2991,32 +1991,12 @@
         }
       }
     },
-    "To bill": {
+    "To review": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "À facturer"
-          }
-        }
-      }
-    },
-    "To bill %@": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "À facturer %@"
-          }
-        }
-      }
-    },
-    "To bill · %@": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "À facturer · %@"
+            "value": "À traiter"
           }
         }
       }
@@ -3031,22 +2011,12 @@
         }
       }
     },
-    "Today’s sessions": {
+    "Today %@": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sessions du jour"
-          }
-        }
-      }
-    },
-    "Tracked": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Suivi"
+            "value": "Aujourd’hui %@"
           }
         }
       }
@@ -3061,12 +2031,12 @@
         }
       }
     },
-    "Type a session, a project or a command…": {
+    "Type a session to record it: “1h30 review Acme”, “9-10h standup Globex”, “yesterday 2h audit”. A project alone starts its timer.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tapez une session, un projet ou une commande…"
+            "value": "Tapez une session pour l’enregistrer : « 1h30 relecture Acme », « 9-10h point Globex », « hier 2h audit ». Un projet seul démarre son minuteur."
           }
         }
       }
@@ -3081,12 +2051,12 @@
         }
       }
     },
-    "Updated": {
+    "Unknown project": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modifiée"
+            "value": "Projet inconnu"
           }
         }
       }
@@ -3107,16 +2077,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Les mises à jour viennent avec les versions distribuées de Ballast pour Mac."
-          }
-        }
-      }
-    },
-    "Value": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Valeur"
           }
         }
       }
@@ -3151,22 +2111,12 @@
         }
       }
     },
-    "Week": {
+    "Week %@": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Semaine"
-          }
-        }
-      }
-    },
-    "Week calendar": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calendrier de la semaine"
+            "value": "Semaine %@"
           }
         }
       }
@@ -3201,12 +2151,12 @@
         }
       }
     },
-    "When you work": {
+    "While a timer runs, the menu bar shows": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous travaillez"
+            "value": "Pendant qu’un minuteur tourne, la barre des menus affiche"
           }
         }
       }
@@ -3227,16 +2177,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vos commits dans les dossiers ci-dessous, regroupés en sessions. Lit les heures et les sujets."
-          }
-        }
-      }
-    },
-    "Your day": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Votre journée"
           }
         }
       }
@@ -3281,46 +2221,6 @@
         }
       }
     },
-    "over %lld days worked": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "over %lld day worked"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "over %lld days worked"
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "sur %lld jour travaillé"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "sur %lld jours travaillés"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "since %@": {
       "localizations": {
         "fr": {
@@ -3331,12 +2231,42 @@
         }
       }
     },
-    "this week": {
+    "⌘E · ⌘D · ⌘⌫": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "cette semaine"
+            "value": "⌘E · ⌘D · ⌘⌫"
+          }
+        }
+      }
+    },
+    "⌘K": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘K"
+          }
+        }
+      }
+    },
+    "⌘N": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘N"
+          }
+        }
+      }
+    },
+    "⌘Return": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Retour"
           }
         }
       }

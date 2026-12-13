@@ -1,14 +1,40 @@
 import BallastCore
 import SwiftUI
 
-/// Adds or edits a session, in a sheet or inline in the Sessions inspector. A billed session opens read-only:
-/// the invoice holds it.
+/// What the editor opens on: a session, or a new one with what is known of it.
+struct EntryEditorRequest: Identifiable {
+    let id = UUID()
+    var entry: TimeEntry?
+    var projectId: UUID?
+    var title: String?
+    var start: Date?
+    var end: Date?
+    /// Saving records this suggestion as the session and settles it.
+    var suggestion: Suggestion?
+
+    init(entry: TimeEntry? = nil, projectId: UUID? = nil) {
+        self.entry = entry
+        self.projectId = projectId
+    }
+
+    init(_ suggestion: Suggestion) {
+        self.suggestion = suggestion
+        projectId = suggestion.projectId
+        title = suggestion.title
+        start = suggestion.start
+        end = suggestion.end
+    }
+}
+
+/// Adds or edits a session, inside the palette. A billed session opens read-only: the invoice holds it.
+/// Return in the description or ⌘S saves; Escape goes back without saving.
 struct EntryEditor: View {
     let model: AppModel
     let request: EntryEditorRequest
-    /// In the inspector: no heading or Cancel; Save shows once something changed, Escape takes it back.
-    let inline: Bool
-    @Environment(\.dismiss) private var dismiss
+    /// Called after a save or a delete, and on Cancel.
+    let done: () -> Void
+    /// Bumped by the palette for ⌘S.
+    var saveSignal = 0
     @State private var title: String
     @State private var projectId: UUID?
     @State private var start: Date
@@ -20,14 +46,15 @@ struct EntryEditor: View {
     private let editsRunningEntry: Bool
     private let readOnly: Bool
 
-    init(model: AppModel, request: EntryEditorRequest, inline: Bool = false) {
+    init(model: AppModel, request: EntryEditorRequest, saveSignal: Int = 0, done: @escaping () -> Void) {
         self.model = model
         self.request = request
-        self.inline = inline
+        self.saveSignal = saveSignal
+        self.done = done
         let projectId = request.entry?.projectId ?? request.projectId ?? model.nextTimerProject
         editsRunningEntry = request.entry?.isRunning ?? false
         readOnly = request.entry?.isBilled ?? false
-        _title = State(initialValue: request.entry?.title ?? "")
+        _title = State(initialValue: request.entry?.title ?? request.title ?? "")
         _projectId = State(initialValue: projectId)
         let start = request.entry?.startedAt ?? request.start ?? .now.addingTimeInterval(-3600)
         _start = State(initialValue: start)
@@ -39,58 +66,43 @@ struct EntryEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: inline ? 14 : 18) {
-            if !inline { heading }
+        VStack(alignment: .leading, spacing: 14) {
+            if readOnly {
+                Label("An invoice holds this session, so it can’t be changed here.", systemImage: "lock.fill")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             fields
             if let validation {
                 Label(validation, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(Theme.danger)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            if inline { inlineActions } else { sheetActions }
+            Spacer(minLength: 0)
+            actions
         }
-        .padding(inline ? 0 : 24).frame(width: inline ? nil : 480)
         .animation(Motion.quick, value: validation)
-        .animation(Motion.quick, value: isDirty)
-        .onAppear { focused = !readOnly && !inline }
+        .onAppear { focused = !readOnly }
         .onChange(of: projectId) { _, id in
             if request.entry == nil, let project = id.flatMap(model.project) { billable = project.billable }
         }
+        .onChange(of: saveSignal) { if !readOnly { save() } }
     }
 
-    /// Something differs from the session as it was opened.
-    private var isDirty: Bool {
-        guard let entry = request.entry else { return true }
-        return title != entry.title || projectId != entry.projectId || start != entry.startedAt
-            || (running ? nil : end) != entry.endedAt || billable != entry.billable
-    }
-
-    private var heading: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(request.entry == nil ? "Add a session" : readOnly ? "Billed session" : "Edit the session")
-                .font(.title3.weight(.semibold))
-            Text(
-                readOnly
-                    ? "An invoice holds this session, so it can’t be changed here."
-                    : "Ballast keeps the rate the session was recorded with while its project stays the same."
-            )
-            .font(.subheadline).foregroundStyle(.secondary)
-        }
+    /// "1h30", or what is wrong with the times.
+    private var length: String {
+        let seconds = (running ? Date.now : end).timeIntervalSince(start)
+        return seconds > 0 ? Display.duration(seconds) : "–"
     }
 
     private var fields: some View {
-        VStack(alignment: .leading, spacing: inline ? 14 : 18) {
+        VStack(alignment: .leading, spacing: 14) {
             FieldRow(label: String(localized: "Description")) {
                 TextField("What did you work on?", text: $title).ballastField().focused($focused)
-                    .onSubmit { if inline && isDirty && !readOnly { save() } }
+                    .onSubmit { if !readOnly { save() } }
             }
             FieldRow(label: String(localized: "Project")) {
                 ProjectPicker(model: model, selection: $projectId)
             }
-            let dates =
-                inline
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
-                : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-            dates {
+            HStack(alignment: .top, spacing: 12) {
                 FieldRow(label: String(localized: "From")) {
                     DateTimeField(date: $start, calendar: model.workingDay.calendar)
                 }
@@ -100,7 +112,6 @@ struct EntryEditor: View {
                     }
                 }
             }
-            Badge(text: Display.duration((running ? Date.now : end).timeIntervalSince(start))).monospacedDigit()
             SwitchRow(
                 title: String(localized: "Billable"),
                 detail: String(localized: "Counts towards the unbilled total and the next invoice."),
@@ -114,63 +125,38 @@ struct EntryEditor: View {
         .disabled(readOnly)
     }
 
-    private var inlineActions: some View {
+    private var actions: some View {
         HStack(spacing: 8) {
             if let entry = request.entry, !readOnly {
                 Button {
                     model.delete(entry)
+                    done()
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
                 .buttonStyle(BallastButtonStyle(kind: .destructiveGhost))
             }
+            Badge(text: length).monospacedDigit()
             Spacer()
-            if isDirty && !readOnly {
-                Button("Revert", action: revert).buttonStyle(.ghost).keyboardShortcut(.cancelAction)
+            if readOnly {
+                Button("Close", action: done).buttonStyle(.primary)
+            } else {
+                Button(action: done) {
+                    HStack(spacing: 6) {
+                        Text("Cancel")
+                        KeyCap("esc")
+                    }
+                }
+                .buttonStyle(.ghost)
                 Button(action: save) {
                     HStack(spacing: 6) {
-                        Text("Save")
+                        Text(request.entry == nil ? "Add session" : "Save")
                         KeyCap("⌘S", onInk: true)
                     }
                 }
-                .buttonStyle(.primary).keyboardShortcut("s").disabled(projectId == nil)
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                .buttonStyle(.primary).disabled(projectId == nil)
             }
         }
-    }
-
-    private func revert() {
-        guard let entry = request.entry else { return }
-        title = entry.title
-        projectId = entry.projectId
-        start = entry.startedAt
-        end = entry.endedAt ?? .now
-        running = entry.isRunning
-        billable = entry.billable
-        validation = nil
-    }
-
-    private var sheetActions: some View {
-        HStack(spacing: 8) {
-            if let entry = request.entry, !readOnly {
-                Button {
-                    model.delete(entry)
-                    dismiss()
-                } label: {
-                    Label("Delete", systemImage: "trash")
-                }
-                .buttonStyle(BallastButtonStyle(kind: .destructiveGhost))
-            }
-            Spacer()
-            if readOnly {
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.primary)
-            } else {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.outline)
-                Button("Save", action: save).keyboardShortcut(.defaultAction).buttonStyle(.primary)
-                    .disabled(projectId == nil)
-            }
-        }
-        .padding(.top, 4)
     }
 
     private func save() {
@@ -190,12 +176,15 @@ struct EntryEditor: View {
         entry.startedAt = start
         entry.endedAt = ended
         entry.billable = billable
-        model.save(entry)
-        validation = nil
-        if inline {
-            model.showToast(String(localized: "Session saved"))
+        if let suggestion = request.suggestion {
+            model.accept(suggestion, as: entry)
         } else {
-            dismiss()
+            model.save(entry)
         }
+        validation = nil
+        model.showToast(
+            request.entry == nil ? String(localized: "Session added") : String(localized: "Session saved"),
+            detail: "\(Display.duration(entry.seconds(at: .now))) · \(model.label(projectId))")
+        done()
     }
 }

@@ -3,17 +3,18 @@
 The macOS companion of [Ballast](../billing), the self-hosted invoicing app for independents. Not a copy of the web
 app: the daily actions, done faster than anywhere else.
 
-- **Menu-bar timer**: the running project and its elapsed time in the menu bar; start, stop and switch from the panel
-  or from any app (⌃⌥T by default).
-- **Quick entry** (⌃⌥Space): "1h30 review Ellie", "9-10h30 standup hybird", "yesterday 2h audit"; without a time, a
-  timer starts. Read on the Mac, so it works offline.
-- **Today and this week**, the **budget** of the running contract (Hybird 32 / 40 h, 9 days left) and what is **not
-  invoiced** yet, per client.
-- **A main window** in the spirit of Linear: Today (timer, day ribbon, numbers), Calendar, Sessions (search, filters,
-  inspector), Projects, Insights (charts you can hover) and Inbox, each one keystroke away (⌘1–⌘6), with a command
-  palette (⌘K, or ⌃⌥Space from any app) that records "1h30 review Acme" or starts, switches and opens anything.
-- **Week calendar** (Timeit's): the week's sessions on Ballast's working day, 05:00 to 05:00. Drag on empty space to
-  add a session, drag a session to move it, its bottom edge to resize it, click it to edit. Billed sessions stay put.
+- **Menu-bar timer**: Ballast's mark in the menu bar; while a timer runs, the project's dot and the elapsed time
+  (or the project too, or the dot alone: Settings › General). The panel holds the timer (start, rename, stop,
+  switch), the last sessions to continue (⌘1–⌘4), the day so far and what waits for review. Nothing else: the rest is
+  on the web.
+- **A palette over every app** (⌃⌥Space), in the spirit of Raycast. Type a session and Return records it: "1h30
+  review Ellie", "9-10h30 standup hybird", "yesterday 2h audit"; a project alone starts its timer. Or pick a line: the
+  running timer, suggestions to review, sessions to continue, projects, commands. Return runs a line's first action,
+  ⌘Return its second, ⌘K lists them all (⌘E edit, ⌘D duplicate, ⌘⌫ delete); sessions are edited in a form inside it.
+  Read on the Mac, so it works offline.
+- **Shortcuts you choose** (Settings › Shortcuts): the palette, start or stop (⌃⌥T), continue the last session, add a
+  session, and one per project you pick, which starts it (switching from whatever runs) and stops it when pressed
+  again. Shortcuts that act without a window confirm in a HUD at the bottom of the screen, with Undo where it applies.
 - **Sign in with Ballast**: type your server's address (or open a `ballast://connect?server=…` link), approve the Mac in
   the browser. OAuth 2.1 with PKCE against your own server; tokens in the Keychain.
 - **Offline first**: a local SQLite mirror and an outbox of edits, replayed in order when the server answers again.
@@ -42,7 +43,7 @@ Debug builds read a few environment variables, for testing against a local serve
 | `BALLAST_DATABASE` | path of the SQLite mirror (default `~/Library/Application Support/Ballast/ballast.sqlite`) |
 | `BALLAST_TOKEN_FILE` | keep tokens in this file (mode 600) instead of the Keychain: ad-hoc signed builds change identity on every build, and the Keychain asks again each time |
 | `BALLAST_AUTH_URL_FILE` | write the authorization URL there instead of opening the browser |
-| `BALLAST_SNAPSHOT_DIR` | render the menu-bar panel, each place of the main window, the command palette and the session editor (light and dark) to PNG files there, then write `done`; the stored account is ignored |
+| `BALLAST_SNAPSHOT_DIR` | render the menu-bar panel, the palette (list, typed session, actions, session form), the HUD and the shortcut settings (light and dark) to PNG files there, then write `done`; the stored account, global shortcuts and preferences are left alone |
 | `BALLAST_SNAPSHOT_SIGNED_IN` | with `1`, the snapshots show the signed-in interface over the local mirror, without a server |
 
 ## Release
