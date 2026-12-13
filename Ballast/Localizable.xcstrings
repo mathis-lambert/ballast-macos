@@ -61,6 +61,16 @@
         }
       }
     },
+    "%lld min": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        }
+      }
+    },
     "%lld replaced": {
       "localizations": {
         "en": {

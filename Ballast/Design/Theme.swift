@@ -78,10 +78,10 @@ enum Display {
         if showSeconds { return String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60) }
         return String(format: "%dh %02d", total / 3600, total / 60 % 60)
     }
-    /// "1:23", the menu-bar reading.
+    /// The menu-bar reading, to the minute: "12 min" within the first hour, then "1h 05".
     static func clock(_ seconds: TimeInterval) -> String {
-        let total = Int(max(0, seconds))
-        return String(format: "%d:%02d", total / 3600, total / 60 % 60)
+        let minutes = Int(max(0, seconds)) / 60
+        return minutes < 60 ? String(localized: "\(minutes) min") : duration(seconds)
     }
     static func time(_ date: Date, zone: TimeZone) -> String {
         date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: zone))

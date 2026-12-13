@@ -64,4 +64,4 @@ Keys go through `PaletteController.handle` (a local key monitor on the panel) be
 Glass, through `glass(radius:)`, only for what floats over other apps: the palette and the HUD; no looping
 animation; `TimelineView` only for the running timer (`LiveClock`). Motion is the shell spring for layout and
 `Motion.quick` for hover; values roll with `.numericText()`; Reduce Motion is honoured through `shellAnimation`. The menu-bar label ticks every few seconds from the model, in
-minutes; the app's body reads it (`MenuBarReading`), since a `MenuBarExtra` label redraws only for what the scene observes.
+minutes ("12 min", then "1h 05"); the app's body reads it (`MenuBarReading`), since a `MenuBarExtra` label redraws only for what the scene observes.
