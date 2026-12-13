@@ -11,7 +11,8 @@ final class PaletteWindow {
     private var monitor: Any?
     private var controller: PaletteController?
     private static let radius: CGFloat = 18
-    private static let margin: CGFloat = 24
+    /// Room around the palette for its ring; the shadow is the window's own.
+    private static let margin: CGFloat = 0
 
     var isVisible: Bool { panel?.isVisible == true }
 
@@ -43,6 +44,7 @@ final class PaletteWindow {
         }
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.async { panel.invalidateShadow() }
         // The field can only take focus once the panel is key: ask again then.
         DispatchQueue.main.async { controller.focusRequest += 1 }
         listen()
@@ -71,19 +73,15 @@ final class PaletteWindow {
     private func make() -> NSPanel {
         let panel = PalettePanel(
             contentRect: NSRect(x: 0, y: 0, width: CommandPalette.width, height: CommandPalette.height),
-            styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView], backing: .buffered, defer: false)
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
+            styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         panel.isMovableByWindowBackground = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        panel.standardWindowButton(.closeButton)?.isHidden = true
-        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        panel.standardWindowButton(.zoomButton)?.isHidden = true
         panel.isReleasedWhenClosed = false
         panel.backgroundColor = .clear
-        panel.hasShadow = false
+        // The system's shadow, which follows the rounded content: soft, and never cut off at the window's edge.
+        panel.hasShadow = true
         panel.isOpaque = false
         panel.onResign = { [weak self] in
             // A click in another app closes it; a popover of its own (the project list, a date) does not.
@@ -99,8 +97,9 @@ final class PaletteWindow {
         CommandPalette(palette: controller)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .glass(.panel, radius: radius)
-            .lightRing(Theme.accent, radius: radius)
-            .panelShadow()
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.primary.opacity(0.12))
+            )
             .padding(margin)
             .tint(Theme.accent)
     }

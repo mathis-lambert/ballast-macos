@@ -1541,6 +1541,16 @@
         }
       }
     },
+    "Since %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depuis %@"
+          }
+        }
+      }
+    },
     "Something went wrong. Try again.": {
       "localizations": {
         "fr": {
@@ -1721,6 +1731,16 @@
         }
       }
     },
+    "Stop this session and start another project": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter cette session et démarrer un autre projet"
+          }
+        }
+      }
+    },
     "Suggestions": {
       "localizations": {
         "fr": {
@@ -1731,12 +1751,12 @@
         }
       }
     },
-    "Switch project": {
+    "Switch": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Basculer de projet"
+            "value": "Basculer"
           }
         }
       }
@@ -1747,16 +1767,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Basculer sur ce projet"
-          }
-        }
-      }
-    },
-    "Switch to…": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Basculer sur…"
           }
         }
       }
@@ -1881,52 +1891,22 @@
         }
       }
     },
+    "This week": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette semaine"
+          }
+        }
+      }
+    },
     "Time": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Heure"
-          }
-        }
-      }
-    },
-    "Timeline of the day, %lld sessions": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Timeline of the day, %lld session"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Timeline of the day, %lld sessions"
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Frise de la journée, %lld session"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Frise de la journée, %lld sessions"
-                }
-              }
-            }
           }
         }
       }
@@ -2111,16 +2091,6 @@
         }
       }
     },
-    "Week %@": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semaine %@"
-          }
-        }
-      }
-    },
     "What are you working on?": {
       "localizations": {
         "fr": {
@@ -2217,16 +2187,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "maintenant"
-          }
-        }
-      }
-    },
-    "since %@": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "depuis %@"
           }
         }
       }

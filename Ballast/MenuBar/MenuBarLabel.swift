@@ -115,8 +115,13 @@ enum MenuBarImages {
 /// elapsed time and the project. Offline, the mark fades and the dot is hollow.
 struct MenuBarLabel: View {
     let model: AppModel
+    @Environment(\.openSettings) private var settings
 
     var body: some View {
+        label.onAppear { SettingsOpener.action = settings }
+    }
+
+    @ViewBuilder private var label: some View {
         if let running = model.running {
             let color = NSColor(model.project(running.projectId)?.tint ?? Theme.accent)
             let elapsed = Display.clock(running.seconds(at: model.now))

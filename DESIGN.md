@@ -39,20 +39,21 @@ Tokens live in `Control`: `border` (#E4E4E7 / #3A3A3F), `muted`, `surface`, `ink
 
 System backgrounds and labels for the frame; `Control` tokens for the content. The primary button is ink, not accent. The accent marks selection, focus, the running timer and today. Project colours are Ballast's twelve (`ProjectTint`, each with a dark sibling) and appear as small dots, chart segments and calendar fills, always next to the project name.
 
-Shared pieces live in `Kit.swift`: `DayRibbon` (a working day as a strip), `LiveClock`, `SessionMenu`.
+Shared pieces live in `Kit.swift`: `LiveClock`, `SessionMenu`.
 
 ## Layout
 
 **Menu-bar item**: the mark as a template image at rest (faded while offline). While a timer runs, as chosen in
 Settings › General: the project's dot and the elapsed time (default), the project too, or the mark with the dot.
 
-**Menu-bar panel (320 pt, on `Theme.panel`, so the wallpaper does not tint it)**: header (mark; on the right a dot and "Synced …", "Offline" or "Signed out") · the timer card (idle, in a `Theme.well`: description, project,
-a play button; running: project, title editable in place, elapsed time, Stop, Switch to…) · today and the week as one line
-over a thin ribbon · Continue: the last four distinct sessions, a click or ⌘1–⌘4 starts one again · "N to review"
-when anything waits · then menu items with their keys: Search or record (the palette's shortcut), Add a session ⌘N,
-Open Ballast on the web ⌘O, Settings ⌘,, Quit ⌘Q. No more than that.
+**Menu-bar panel (300 pt, on `Theme.panel`, so the wallpaper does not tint it)**: header (mark; on the right a dot
+and "Synced …", "Offline" or "Signed out") · the timer card in a `Theme.well` (running: the elapsed time large and a
+round Stop, the description editable in place, the project and a native Switch menu by client; idle: description,
+project, a round play button) · today's and the week's totals on one line · Continue: the last three distinct
+sessions, a click or ⌘1–⌘3 starts one again · "N to review" when anything waits · then menu items with their keys:
+Search or record (the palette's shortcut), Open Ballast on the web ⌘O, Settings ⌘,, Quit ⌘Q. No more than that.
 
-**Palette (680 × 452, glass `panel`, light ring)**: opens where the pointer is, top fifth of the screen; a click in
+**Palette (680 × 452, glass `panel`, a hairline border, the window's own shadow)**: opens where the pointer is, top fifth of the screen; a click in
 another app or Escape on an empty query closes it. A search field, sections (Record, Running, To review, Continue,
 Start a timer, Commands), and a footer with the timer or today's total on the left and the highlighted line's first
 action (↩) and Actions (⌘K) on the right. ⌘K opens the action panel above the footer, every action with its key.

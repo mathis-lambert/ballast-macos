@@ -534,11 +534,24 @@ final class PaletteController {
     }
 }
 
-/// Opens the Settings window from anywhere (the palette and the panel have no scene of their own).
+/// Opens the Settings window from anywhere. SwiftUI only opens it through `openSettings`, which lives in a scene's
+/// environment: the menu-bar label, always on screen, hands it over. A menu-bar app is never frontmost on its own,
+/// so the window is brought forward once it exists.
+@MainActor
+enum SettingsOpener {
+    static var action: OpenSettingsAction?
+}
+
 @MainActor
 func openSettings() {
     NSApp.activate()
-    NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+    SettingsOpener.action?()
+    DispatchQueue.main.async {
+        for window in NSApp.windows where window.identifier?.rawValue.contains("Settings") == true {
+            window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
+        }
+    }
 }
 
 // MARK: - View

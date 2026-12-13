@@ -1,9 +1,8 @@
 import BallastCore
-import KeyboardShortcuts
 import SwiftUI
 
-/// The menu-bar panel: what runs now, what to pick up again, and the day so far. Everything else is on the
-/// web; anything typed goes through the palette.
+/// The menu-bar panel: what runs now, what to pick up again, the day's total, then menu items. Everything else is
+/// on the web; anything typed goes through the palette.
 struct MenuBarPanel: View {
     @Bindable var model: AppModel
     @Bindable var activity: ActivityCenter
@@ -14,21 +13,22 @@ struct MenuBarPanel: View {
             if model.account == nil || model.connection == .signedOut || model.connection == .signingIn {
                 SignInView(model: model).padding(.horizontal, 14).padding(.bottom, 14)
             } else {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 10) {
                     if model.connection == .expired { ExpiredNotice(model: model) }
                     TimerCard(model: model)
-                    DayLine(model: model)
+                    Totals(model: model).padding(.horizontal, 4)
                 }
-                .padding(.horizontal, 14).padding(.bottom, 10)
-                ResumeList(model: model).padding(.horizontal, 6).padding(.bottom, 4)
+                .padding(.horizontal, 10)
+                ResumeList(model: model).padding(.horizontal, 5).padding(.top, 10)
                 if model.inboxCount > 0 {
-                    ReviewRow(model: model).padding(.horizontal, 6).padding(.bottom, 4)
+                    ReviewRow(model: model).padding(.horizontal, 5)
                 }
+                Spacer().frame(height: 6)
             }
-            Divider().padding(.horizontal, 14)
-            footer.padding(6)
+            Divider().padding(.horizontal, 12)
+            footer.padding(5)
         }
-        .frame(width: 320)
+        .frame(width: 300)
         // An even surface: the menu-bar window's glass lets the wallpaper tint everything otherwise.
         .background(Theme.panel)
         .onAppear {
@@ -56,18 +56,12 @@ struct MenuBarPanel: View {
                     FooterLabel(title: String(localized: "Search or record…"), keys: ShortcutText.palette)
                 }
                 MenuRow {
-                    model.newSession()
-                } label: {
-                    FooterLabel(title: String(localized: "Add a session…"), keys: "⌘N")
-                }
-                .keyboardShortcut("n")
-                MenuRow {
                     model.openWeb()
                 } label: {
                     FooterLabel(title: String(localized: "Open Ballast on the web"), keys: "⌘O")
                 }
                 .keyboardShortcut("o")
-                Divider().padding(.horizontal, 8).padding(.vertical, 4)
+                Divider().padding(.horizontal, 7).padding(.vertical, 4)
             }
             MenuRow {
                 openSettings()
@@ -92,15 +86,15 @@ private struct FooterLabel: View {
         HStack(spacing: 8) {
             Text(title)
             Spacer()
-            if !keys.isEmpty { Text(keys).foregroundStyle(.tertiary) }
+            if !keys.isEmpty { Text(keys).foregroundStyle(.secondary) }
         }
     }
 }
 
 // MARK: - Timer
 
-/// The timer. Running: the project, the description (click to rename), the elapsed time, Stop and Switch.
-/// Idle: what you are on, the project, Start.
+/// The timer. Running: the elapsed time large, Stop beside it, the description (click to rename) and the project,
+/// with Switch. Idle: what you are on, the project, and a play button.
 struct TimerCard: View {
     @Bindable var model: AppModel
 
@@ -108,6 +102,9 @@ struct TimerCard: View {
         Group {
             if let entry = model.running { running(entry) } else { idle }
         }
+        .padding(12)
+        .background(Theme.well, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Control.border))
         .shellAnimation(value: model.running?.id)
     }
 
@@ -115,7 +112,6 @@ struct TimerCard: View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("What are you working on?", text: $model.timerTitle)
                 .textFieldStyle(.plain)
-                .font(.body)
                 .onSubmit(model.toggleTimer)
                 .accessibilityLabel("Description")
                 .padding(.horizontal, 2)
@@ -123,59 +119,53 @@ struct TimerCard: View {
                 ProjectPicker(
                     model: model,
                     selection: Binding(get: { model.nextTimerProject }, set: { model.timerProject = $0 }))
-                Button(action: model.toggleTimer) {
-                    Image(systemName: "play.fill").frame(width: 14)
-                }
-                .buttonStyle(.primary)
-                .disabled(model.nextTimerProject == nil)
-                .help("Start the timer (\(ShortcutText.toggleTimer))")
-                .accessibilityLabel("Start")
+                RoundButton(symbol: "play.fill", label: String(localized: "Start"), action: model.toggleTimer)
+                    .disabled(model.nextTimerProject == nil)
+                    .help("Start the timer (\(ShortcutText.toggleTimer))")
             }
         }
-        .padding(12)
-        .background(Theme.well, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.hairline))
     }
 
     private func running(_ entry: TimeEntry) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                ProjectBadge(model: model, projectId: entry.projectId)
+        let tint = model.project(entry.projectId)?.tint ?? Theme.accent
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 10) {
+                LiveClock(entry: entry, font: .system(size: 26, weight: .semibold))
+                    .help("Since \(Display.time(entry.startedAt, zone: model.timeZone))")
                 Spacer(minLength: 8)
-                Text("since \(Display.time(entry.startedAt, zone: model.timeZone))")
-                    .font(.caption).foregroundStyle(.secondary)
+                RoundButton(symbol: "stop.fill", label: String(localized: "Stop")) { model.stop() }
+                    .help("Stop the timer (\(ShortcutText.toggleTimer))")
             }
-            HStack(alignment: .lastTextBaseline, spacing: 10) {
-                InlineTitle(entry: entry, model: model)
-                Spacer(minLength: 8)
-                LiveClock(entry: entry, font: .title2.weight(.semibold))
-            }
-            HStack(spacing: 8) {
-                Button(action: { model.stop() }) {
-                    Label("Stop", systemImage: "stop.fill").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.primary)
-                .help("Stop the timer (\(ShortcutText.toggleTimer))")
+            InlineTitle(entry: entry, model: model)
+            HStack(spacing: 6) {
+                ProjectMark(tint: tint, size: 7)
+                Text(model.label(entry.projectId)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 6)
                 SwitchMenu(model: model)
             }
         }
-        .padding(12)
-        .liveLens(model.project(entry.projectId)?.tint ?? Theme.accent, radius: Theme.cardRadius)
     }
 }
 
-/// The project as a coloured pill: "● Acme · Website".
-struct ProjectBadge: View {
-    let model: AppModel
-    let projectId: UUID
+/// A round ink button for the timer's one action.
+private struct RoundButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovered = false
     var body: some View {
-        let tint = model.project(projectId)?.tint ?? Theme.accent
-        HStack(spacing: 6) {
-            ProjectMark(tint: tint, size: 7)
-            Text(model.label(projectId)).font(.callout.weight(.medium)).lineLimit(1)
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Control.onInk)
+                .frame(width: 30, height: 30)
+                .background(Control.ink.opacity(hovered ? 0.85 : 1), in: Circle())
+                .opacity(isEnabled ? 1 : 0.45)
+                .contentShape(Circle())
         }
-        .padding(.horizontal, 9).frame(height: 24)
-        .background(tint.opacity(0.14), in: Capsule())
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .accessibilityLabel(label)
     }
 }
 
@@ -205,9 +195,9 @@ struct InlineTitle: View {
             } label: {
                 HStack(spacing: 6) {
                     Text(entry.title.isEmpty ? String(localized: "Add a description") : entry.title)
-                        .font(.headline).lineLimit(2)
+                        .font(.headline).lineLimit(1)
                         .foregroundStyle(entry.title.isEmpty ? .secondary : .primary)
-                    Image(systemName: "pencil").imageScale(.small).foregroundStyle(.tertiary)
+                    Image(systemName: "pencil").imageScale(.small).foregroundStyle(.secondary)
                 }
             }
             .buttonStyle(.plain)
@@ -216,60 +206,66 @@ struct InlineTitle: View {
     }
 }
 
-/// Switch: stop the running session and start another project at the same instant.
+/// Switch: stop the running session and start another project at the same instant. A native menu, by client.
 struct SwitchMenu: View {
     let model: AppModel
-    @State private var target: UUID?
     var body: some View {
-        Combobox(
-            options: projectOptions(model), selection: $target, placeholder: String(localized: "Switch to…"),
-            searchPrompt: String(localized: "Search a project or a client…")
-        )
-        .onChange(of: target) { _, id in
-            if let id {
-                model.switchTo(id)
-                target = nil
+        let running = model.running?.projectId
+        let byClient = Dictionary(grouping: model.activeProjects.filter { $0.id != running }, by: \.clientId)
+        let clients = byClient.keys.sorted { (model.client($0)?.name ?? "") < (model.client($1)?.name ?? "") }
+        Menu {
+            ForEach(clients, id: \.self) { clientId in
+                Section(model.client(clientId)?.name ?? "") {
+                    ForEach(byClient[clientId]!.sorted { $0.name < $1.name }) { project in
+                        Button(project.name) { model.switchTo(project.id) }
+                    }
+                }
             }
+        } label: {
+            Text("Switch")
         }
-        .accessibilityLabel("Switch project")
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .font(.callout)
+        .fixedSize()
+        .help("Stop this session and start another project")
     }
 }
 
-// MARK: - Today
+// MARK: - Totals
 
-/// The day so far as one line and a thin ribbon; the week's total beside it.
-private struct DayLine: View {
+/// Today's and the week's totals, one line.
+private struct Totals: View {
     let model: AppModel
     var body: some View {
-        let today = model.today
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("Today").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                Text(verbatim: Display.duration(model.seconds(today)))
-                    .font(.subheadline.weight(.semibold)).monospacedDigit()
-                    .contentTransition(.numericText())
-                Spacer()
-                Text("Week \(Display.duration(model.weekSeconds))")
-                    .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-            }
-            DayRibbon(
-                model: model, day: model.workingDay.interval(containing: model.now), entries: today, height: 8,
-                showsHours: false)
+        HStack(spacing: 0) {
+            figure(String(localized: "Today"), model.seconds(model.today))
+            Spacer()
+            figure(String(localized: "This week"), model.weekSeconds)
+        }
+        .font(.callout)
+    }
+
+    private func figure(_ label: String, _ seconds: TimeInterval) -> some View {
+        HStack(spacing: 5) {
+            Text(label).foregroundStyle(.secondary)
+            Text(verbatim: Display.duration(seconds)).fontWeight(.semibold).monospacedDigit()
+                .contentTransition(.numericText())
         }
     }
 }
 
 // MARK: - Continue
 
-/// The last sessions, one click (or ⌘1–⌘4) from running again.
+/// The last sessions, one click (or ⌘1–⌘3) from running again.
 private struct ResumeList: View {
     let model: AppModel
     var body: some View {
-        let entries = Array(model.resumable.prefix(4))
+        let entries = Array(model.resumable.prefix(3))
         if !entries.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Continue").font(.caption.weight(.medium)).foregroundStyle(.tertiary)
-                    .padding(.horizontal, 8).padding(.bottom, 2)
+                Text("Continue").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 9).padding(.bottom, 3)
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                     ResumeRow(model: model, entry: entry, key: index + 1)
                 }
@@ -306,9 +302,9 @@ private struct ResumeRow: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 6)
-                Text(verbatim: "⌘\(key)").font(.callout).foregroundStyle(.tertiary)
+                Text(verbatim: "⌘\(key)").font(.callout).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 8).frame(height: 36)
+            .padding(.horizontal, 9).frame(height: 36)
             .hoverHighlight()
         }
         .buttonStyle(.plain)
