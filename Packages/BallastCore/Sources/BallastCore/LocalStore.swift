@@ -202,8 +202,11 @@ public final class LocalStore: Sendable {
         }
     }
 
-    public func allLiveEntries() throws -> [TimeEntry] {
-        try db.read { try TimeEntry.filter(Column("deletedAt") == nil).order(Column("startedAt")).fetchAll($0) }
+    /// The last `limit` live sessions, most recent first.
+    public func recentEntries(limit: Int) throws -> [TimeEntry] {
+        try db.read {
+            try TimeEntry.filter(Column("deletedAt") == nil).order(Column("startedAt").desc).limit(limit).fetchAll($0)
+        }
     }
 
     /// The running session. Should two be running (another device's arrived before this Mac's switch reached the
@@ -217,9 +220,6 @@ public final class LocalStore: Sendable {
 
     public func outbox() throws -> [OutboxOp] { try db.read { try OutboxOp.order(Column("id")).fetchAll($0) } }
     public func pendingCount() throws -> Int { try db.read { try OutboxOp.fetchCount($0) } }
-    public func hasPending(_ entryId: UUID) throws -> Bool {
-        try db.read { try OutboxOp.filter(Column("entryId") == entryId).fetchCount($0) > 0 }
-    }
 
     public func overwritten(includeDismissed: Bool = false) throws -> [Overwritten] {
         try db.read { db in

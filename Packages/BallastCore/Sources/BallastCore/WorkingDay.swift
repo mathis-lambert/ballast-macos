@@ -43,19 +43,6 @@ public struct WorkingDay: Sendable {
         return DateInterval(start: monday, end: calendar.date(byAdding: .day, value: 7, to: monday)!)
     }
 
-    /// The seven working-day starts of the week containing `date`.
-    public func days(ofWeekContaining date: Date) -> [Date] {
-        let monday = week(containing: date).start
-        return (0..<7).map { calendar.date(byAdding: .day, value: $0, to: monday)! }
-    }
-
-    /// Days left in a civil period ending on `to` (inclusive), counted from `date`'s working day.
-    public func daysLeft(until to: String, from date: Date = .now) -> Int {
-        let end = start(of: to)
-        let today = start(of: day(of: date))
-        return max(0, (calendar.dateComponents([.day], from: today, to: end).day ?? 0) + 1)
-    }
-
     static func civil(_ c: DateComponents) -> String {
         String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }

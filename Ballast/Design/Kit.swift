@@ -42,6 +42,10 @@ struct SessionMenu: View {
 // MARK: - Formats
 
 extension Display {
+    /// "Fri 17:00–19:00".
+    static func span(_ start: Date, _ end: Date, zone: TimeZone) -> String {
+        "\(dayAndTime(start, zone: zone))–\(time(end, zone: zone))"
+    }
     /// "Thu 10 Dec".
     static func shortDay(_ date: Date, zone: TimeZone) -> String {
         date.formatted(Date.FormatStyle(timeZone: zone).weekday(.abbreviated).day().month(.abbreviated))

@@ -24,7 +24,6 @@ final class AppModel {
     let store: LocalStore
     private(set) var account: OAuth.Account?
     private(set) var connection: Connection = .signedOut
-    private(set) var isSyncing = false
     private(set) var projects: [Project] = []
     private(set) var clients: [Client] = []
     private(set) var running: TimeEntry?
@@ -35,7 +34,6 @@ final class AppModel {
     private(set) var suggestions: [Suggestion] = []
     private(set) var pending = 0
     private(set) var lastSync: Date?
-    private(set) var lastError: String?
     var signInError: String?
     /// Ticks every few seconds while a timer runs, for the menu-bar reading.
     private(set) var now = Date.now
@@ -64,9 +62,7 @@ final class AppModel {
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private let path = NWPathMonitor()
     @ObservationIgnored private var backoff: TimeInterval = 5
-    #if DEBUG
-        @ObservationIgnored private var forceIdle = false
-    #endif
+    @ObservationIgnored private var isSyncing = false
 
     init(store: LocalStore, transport: Transport = URLSessionTransport()) {
         self.store = store
@@ -130,9 +126,6 @@ final class AppModel {
     /// This week's total, running session included.
     var weekSeconds: TimeInterval { seconds(week) }
 
-    /// Live sessions of the last 100 days, oldest first.
-    private(set) var history: [TimeEntry] = []
-
     /// Distinct projects tracked lately, most recent first, archived ones left out.
     var recentProjects: [UUID] {
         var seen = Set<UUID>()
@@ -156,10 +149,28 @@ final class AppModel {
     /// What waits for a decision: suggestions and replaced versions.
     var inboxCount: Int { suggestions.count + overwritten.count }
 
+    /// A session as one line: its description, or the project's name when it has none.
+    func lineTitle(_ entry: TimeEntry) -> String {
+        entry.title.isEmpty ? project(entry.projectId)?.name ?? "" : entry.title
+    }
+    /// Under `lineTitle`: the client and project, or the client alone when the project is the title.
+    func lineSubtitle(_ entry: TimeEntry) -> String {
+        entry.title.isEmpty ? client(ofProject: entry.projectId)?.name ?? "" : label(entry.projectId)
+    }
+
+    /// Why a session from `start` to `end` (nil: running) can't be recorded, or nil.
+    func problem(start: Date, end: Date?) -> String? {
+        if let end, end <= start { return String(localized: "The end must come after the start.") }
+        if (end ?? start) > .now.addingTimeInterval(60) {
+            return String(localized: "A session can’t be in the future.")
+        }
+        return nil
+    }
+
     // MARK: Presenting
 
     func edit(_ entry: TimeEntry) { present.editor(EntryEditorRequest(entry: entry)) }
-    func newSession(projectId: UUID? = nil) { present.editor(EntryEditorRequest(projectId: projectId)) }
+    func newSession() { present.editor(EntryEditorRequest()) }
     func showToast(
         _ message: String, detail: String? = nil, symbol: String = "checkmark.circle.fill", undo: (() -> Void)? = nil
     ) {
@@ -168,28 +179,53 @@ final class AppModel {
 
     // MARK: Timer
 
-    func start(projectId: UUID, title: String = "", at: Date = .now) {
-        perform { try store.start(projectId: projectId, title: title, at: at) }
+    /// Starts a timer (stopping the running one at the same instant). `announce` confirms it in the HUD, for
+    /// shortcuts and the palette, which leave nothing else on screen.
+    func start(projectId: UUID, title: String = "", at: Date = .now, announce: Bool = false) {
+        let done = perform { try store.start(projectId: projectId, title: title, at: at) }
         timerTitle = ""
-    }
-
-    func stop(at: Date = .now) { perform { try store.stop(at: at) } }
-
-    func toggleTimer() {
-        if running != nil {
-            stop()
-        } else if let project = nextTimerProject {
-            start(projectId: project, title: timerTitle)
+        if announce && done {
+            showToast(
+                String(localized: "Timer started"),
+                detail: [title, label(projectId)].filter { !$0.isEmpty }.joined(separator: " · "),
+                symbol: "play.circle.fill")
         }
     }
 
-    /// Stops the running session and starts another at the same instant.
-    func switchTo(_ projectId: UUID, title: String = "") { start(projectId: projectId, title: title) }
+    func stop(at: Date = .now, announce: Bool = false) {
+        let stopped = running
+        let done = perform { try store.stop(at: at) }
+        if announce, done, let stopped {
+            showToast(
+                String(localized: "Timer stopped"),
+                detail: "\(Display.duration(stopped.seconds(at: at))) · \(label(stopped.projectId))",
+                symbol: "stop.circle.fill")
+        }
+    }
 
-    func save(_ entry: TimeEntry) { perform { try store.save(entry) } }
+    func toggleTimer(announce: Bool = false) {
+        if running != nil {
+            stop(announce: announce)
+        } else if let project = nextTimerProject {
+            start(projectId: project, title: timerTitle, announce: announce)
+        }
+    }
+
+    @discardableResult
+    func save(_ entry: TimeEntry) -> Bool { perform { try store.save(entry) } }
+
+    /// Saves a session from a form or a typed line; `announce` confirms it in the HUD.
+    func record(_ entry: TimeEntry, isNew: Bool = true, suggestion: Suggestion? = nil, announce: Bool = false) {
+        let done = suggestion.map { accept($0, as: entry) } ?? save(entry)
+        if announce && done {
+            showToast(
+                isNew ? String(localized: "Session added") : String(localized: "Session saved"),
+                detail: "\(Display.duration(entry.seconds(at: .now))) · \(label(entry.projectId))")
+        }
+    }
     /// Deletes a session; the toast's Undo records it again as a new session.
     func delete(_ entry: TimeEntry) {
-        perform { try store.delete(entry.id) }
+        guard perform({ try store.delete(entry.id) }) else { return }
         showToast(String(localized: "Session deleted")) { [weak self] in
             guard let self else { return }
             self.save(
@@ -204,11 +240,9 @@ final class AppModel {
         let length = entry.seconds(at: .now)
         let end = min(.now, (entry.endedAt ?? .now).addingTimeInterval(length))
         let start = end.addingTimeInterval(-length)
-        save(
-            TimeEntry(
-                projectId: entry.projectId, title: entry.title, startedAt: start, endedAt: end, billable: entry.billable
-            ))
-        showToast(String(localized: "Session duplicated"))
+        let copy = TimeEntry(
+            projectId: entry.projectId, title: entry.title, startedAt: start, endedAt: end, billable: entry.billable)
+        if save(copy) { showToast(String(localized: "Session duplicated")) }
     }
 
     func rename(_ entry: TimeEntry, _ title: String) {
@@ -217,18 +251,18 @@ final class AppModel {
         save(entry)
     }
 
-    /// Records the line typed in the quick-entry field. Returns nil, or why it could not.
+    /// Records the line typed in the palette. Returns nil, or why it could not.
     @discardableResult
-    func quickEntry(_ text: String) -> String? {
+    func quickEntry(_ text: String, announce: Bool = false) -> String? {
         let parsed = parseQuick(text)
         guard let projectId = parsed.projectId else { return String(localized: "Name a project or a client.") }
         if let interval = parsed.interval {
-            guard interval.end <= .now.addingTimeInterval(60) else {
-                return String(localized: "A session can’t be in the future.")
-            }
-            save(TimeEntry(projectId: projectId, title: parsed.title, startedAt: interval.start, endedAt: interval.end))
+            if let problem = problem(start: interval.start, end: interval.end) { return problem }
+            record(
+                TimeEntry(projectId: projectId, title: parsed.title, startedAt: interval.start, endedAt: interval.end),
+                announce: announce)
         } else {
-            start(projectId: projectId, title: parsed.title)
+            start(projectId: projectId, title: parsed.title, announce: announce)
         }
         return nil
     }
@@ -252,7 +286,8 @@ final class AppModel {
     }
 
     /// Records the suggestion as `entry`, edited or not.
-    func accept(_ suggestion: Suggestion, as entry: TimeEntry) {
+    @discardableResult
+    func accept(_ suggestion: Suggestion, as entry: TimeEntry) -> Bool {
         perform {
             try store.save(entry)
             try store.settle(suggestion.id, as: .accepted)
@@ -279,53 +314,48 @@ final class AppModel {
         }
     }
 
-    func propose(_ suggestion: Suggestion) {
-        if (try? store.propose(suggestion)) == true { reload() }
-    }
-
-    private func perform(_ edit: () throws -> Void) {
+    /// Runs a local edit, then reloads and syncs. False when it failed (the HUD says so).
+    @discardableResult
+    private func perform(_ edit: () throws -> Void) -> Bool {
+        defer {
+            reload()
+            kick()
+        }
         do {
             try edit()
-            lastError = nil
+            return true
         } catch {
-            lastError = error.localizedDescription
             log.error("local edit failed: \(String(describing: type(of: error)), privacy: .public)")
+            showToast(String(localized: "The change couldn’t be saved."), symbol: "exclamationmark.triangle.fill")
+            return false
         }
-        reload()
-        kick()
     }
 
     // MARK: Reading the mirror
 
     func reload() {
         do {
-            projects = try store.projects()
-            clients = try store.clients()
-            running = try store.running()
-            #if DEBUG
-                if forceIdle { running = nil }
-            #endif
-            week = try store.entries(in: workingDay.week(containing: .now))
-            history = try store.entries(
-                in: DateInterval(start: .now.addingTimeInterval(-100 * 86_400), end: .now.addingTimeInterval(86_400)))
-            recent = Array(history.reversed().prefix(50))
-            overwritten = try store.overwritten()
-            suggestions = try store.pendingSuggestions()
-            pending = try store.pendingCount()
-            lastSync = store.meta("lastSync")
+            update(\.projects, try store.projects())
+            update(\.clients, try store.clients())
+            update(\.running, try store.running())
+            update(\.week, try store.entries(in: workingDay.week(containing: .now)))
+            update(\.recent, try store.recentEntries(limit: 50))
+            update(\.overwritten, try store.overwritten())
+            update(\.suggestions, try store.pendingSuggestions())
+            update(\.pending, try store.pendingCount())
+            update(\.lastSync, store.meta("lastSync"))
         } catch {
             log.error("reading the mirror failed")
         }
         now = .now
     }
 
-    #if DEBUG
-        /// Snapshots only: draws the idle timer from now on.
-        func simulateIdle() {
-            forceIdle = true
-            running = nil
-        }
+    /// Assigns only what changed, so a sync that brings nothing doesn't redraw every view.
+    private func update<Value: Equatable>(_ key: ReferenceWritableKeyPath<AppModel, Value>, _ value: Value) {
+        if self[keyPath: key] != value { self[keyPath: key] = value }
+    }
 
+    #if DEBUG
         /// Snapshots only: shows the signed-in interface over the local mirror, without a server.
         func simulateSignedIn() {
             guard account == nil, let server = URL(string: "https://ballast.example.com") else { return }
@@ -339,12 +369,15 @@ final class AppModel {
     #endif
 
     private func startTicker() {
-        ticker = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+        let ticker = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
                 if self.running != nil { self.now = .now }
             }
         }
+        // Common modes: the menu-bar reading keeps moving while a menu or the panel is open.
+        RunLoop.main.add(ticker, forMode: .common)
+        self.ticker = ticker
     }
 
     // MARK: Sign in with Ballast
@@ -497,7 +530,6 @@ final class AppModel {
             try await engine.sync()
             connection = .online
             backoff = 5
-            lastError = nil
         } catch let error as APIError {
             switch error {
             case .offline, .unavailable:
@@ -506,10 +538,10 @@ final class AppModel {
             case .signedOut:
                 connection = .expired
             default:
-                lastError = Self.describe(error)
+                log.error("sync failed: \(String(describing: type(of: error)), privacy: .public)")
             }
         } catch {
-            lastError = Self.describe(error)
+            log.error("sync failed: \(String(describing: type(of: error)), privacy: .public)")
         }
         reload()
     }

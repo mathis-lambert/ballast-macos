@@ -87,9 +87,9 @@ final class PaletteController {
         openedOnEditor = editor != nil
     }
 
-    var current: PaletteItem? {
-        let items = self.items
-        return items.indices.contains(highlighted) ? items[highlighted] : nil
+    /// The highlighted line among `items`.
+    func current(in items: [PaletteItem]) -> PaletteItem? {
+        items.indices.contains(highlighted) ? items[highlighted] : nil
     }
 
     // MARK: Keyboard
@@ -101,67 +101,65 @@ final class PaletteController {
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         let isReturn = event.keyCode == 36 || event.keyCode == 76
         let isEscape = event.keyCode == 53
+        let isDown = event.keyCode == 125
+        let isUp = event.keyCode == 126
         if let textView = event.window?.firstResponder as? NSTextView, textView.hasMarkedText() { return false }
 
         if editor != nil {
             if isEscape {
                 back()
-                return true
-            }
-            if command && key == "s" {
+            } else if command && key == "s" {
                 saveSignal += 1
-                return true
+            } else {
+                return false
             }
-            return false
+            return true
         }
+        // One build of the lines per key.
+        let items = self.items
+        let actions = current(in: items)?.actions ?? []
         if command && key == "k" {
-            if current?.actions.isEmpty == false { actionsOpen.toggle() }
+            if !actions.isEmpty { actionsOpen.toggle() }
             return true
         }
-        if actionsOpen, let actions = current?.actions {
-            switch event.keyCode {
-            case 125: actionHighlighted = (actionHighlighted + 1) % actions.count
-            case 126: actionHighlighted = (actionHighlighted - 1 + actions.count) % actions.count
-            case 53: actionsOpen = false
-            case 36, 76: run(actions[actionHighlighted])
-            default: return false
+        if actionsOpen, !actions.isEmpty {
+            if isDown {
+                actionHighlighted = (actionHighlighted + 1) % actions.count
+            } else if isUp {
+                actionHighlighted = (actionHighlighted - 1 + actions.count) % actions.count
+            } else if isEscape {
+                actionsOpen = false
+            } else if isReturn {
+                // A sync can shorten the list while it is open.
+                run(actions[min(actionHighlighted, actions.count - 1)])
+            } else {
+                return false
             }
             return true
         }
-        switch event.keyCode {
-        case 125:
-            move(1)
+        if isDown || isUp {
+            move(isDown ? 1 : -1, count: items.count)
             return true
-        case 126:
-            move(-1)
-            return true
-        default: break
         }
         if isEscape {
             if query.isEmpty { close() } else { query = "" }
             return true
         }
         if isReturn {
-            let actions = current?.actions ?? []
             let index = command ? 1 : 0
             if actions.indices.contains(index) { run(actions[index]) }
             return true
         }
         guard command else { return false }
         let pressed = PaletteKey(character: key, shift: flags.contains(.shift))
-        if let action = current?.actions.first(where: { $0.key == pressed }) {
-            run(action)
-            return true
-        }
-        if let action = commands.flatMap(\.actions).first(where: { $0.key == pressed }) {
+        if let action = (actions + commands.flatMap(\.actions)).first(where: { $0.key == pressed }) {
             run(action)
             return true
         }
         return false
     }
 
-    func move(_ delta: Int) {
-        let count = items.count
+    private func move(_ delta: Int, count: Int) {
         guard count > 0 else { return }
         highlighted = (highlighted + delta + count) % count
     }
@@ -182,12 +180,6 @@ final class PaletteController {
     private func open(_ request: EntryEditorRequest) {
         actionsOpen = false
         editor = request
-    }
-
-    /// Runs, confirms in the HUD and closes.
-    private func finish(_ message: String, detail: String? = nil, symbol: String = "checkmark.circle.fill") {
-        model.showToast(message, detail: detail, symbol: symbol)
-        close()
     }
 
     // MARK: Lines
@@ -212,13 +204,10 @@ final class PaletteController {
         let tint = model.project(projectId)?.tint
         let submit = PaletteAction(id: "record", title: String(localized: "Record"), symbol: "return") {
             [unowned self] in
-            if let problem = model.quickEntry(text) {
+            if let problem = model.quickEntry(text, announce: true) {
                 error = problem
-            } else if let interval = parsed.interval {
-                finish(
-                    String(localized: "Session added"), detail: "\(Display.duration(interval.duration)) · \(label)")
             } else {
-                finish(String(localized: "Timer started"), detail: label, symbol: "play.circle.fill")
+                close()
             }
         }
         let refine = PaletteAction(
@@ -234,8 +223,7 @@ final class PaletteController {
         if let interval = parsed.interval {
             return PaletteItem(
                 id: "record", section: .record, title: parsed.title.isEmpty ? label : parsed.title,
-                subtitle:
-                    "\(Display.dayAndTime(interval.start, zone: zone))–\(Display.time(interval.end, zone: zone)) · \(label)",
+                subtitle: "\(Display.span(interval.start, interval.end, zone: zone)) · \(label)",
                 symbol: "plus", tint: tint, accessory: Display.duration(interval.duration),
                 actions: [submit, refine])
         }
@@ -251,12 +239,8 @@ final class PaletteController {
         var actions = [
             PaletteAction(id: "stop", title: String(localized: "Stop the timer"), symbol: "stop.fill") {
                 [unowned self] in
-                let length = running.seconds(at: .now)
-                model.stop()
-                finish(
-                    String(localized: "Timer stopped"),
-                    detail: "\(Display.duration(length)) · \(model.label(running.projectId))",
-                    symbol: "stop.circle.fill")
+                model.stop(announce: true)
+                close()
             },
             PaletteAction(id: "edit", title: String(localized: "Edit…"), symbol: "pencil", key: .edit) {
                 [unowned self] in open(EntryEditorRequest(entry: running))
@@ -283,8 +267,7 @@ final class PaletteController {
     private var review: [PaletteItem] {
         let zone = model.timeZone
         let suggestions = model.suggestions.map { suggestion -> PaletteItem in
-            let when =
-                "\(Display.dayAndTime(suggestion.start, zone: zone))–\(Display.time(suggestion.end, zone: zone))"
+            let when = Display.span(suggestion.start, suggestion.end, zone: zone)
             let dismiss = PaletteAction(
                 id: "dismiss", title: String(localized: "Dismiss"), symbol: "xmark", key: .delete
             ) { [unowned self] in model.dismiss(suggestion) }
@@ -362,10 +345,8 @@ final class PaletteController {
             var actions = [
                 PaletteAction(id: "continue", title: String(localized: "Continue"), symbol: "play.fill") {
                     [unowned self] in
-                    model.start(projectId: entry.projectId, title: entry.title)
-                    finish(
-                        String(localized: "Timer started"),
-                        detail: "\(entry.displayTitle) · \(model.label(entry.projectId))", symbol: "play.circle.fill")
+                    model.start(projectId: entry.projectId, title: entry.title, announce: true)
+                    close()
                 },
                 PaletteAction(
                     id: "edit", title: entry.isBilled ? String(localized: "View…") : String(localized: "Edit…"),
@@ -388,14 +369,13 @@ final class PaletteController {
             }
             return PaletteItem(
                 id: "session-\(entry.id)", section: .recent,
-                title: entry.title.isEmpty ? model.project(entry.projectId)?.name ?? "" : entry.title,
-                subtitle: [
-                    entry.title.isEmpty
-                        ? model.client(ofProject: entry.projectId)?.name ?? "" : model.label(entry.projectId),
-                    Display.shortDay(entry.startedAt, zone: model.timeZone),
-                ].filter { !$0.isEmpty }.joined(separator: " · "),
+                title: model.lineTitle(entry),
+                subtitle: [model.lineSubtitle(entry), Display.shortDay(entry.startedAt, zone: model.timeZone)]
+                    .filter { !$0.isEmpty }.joined(separator: " · "),
                 symbol: "circle.fill", tint: model.project(entry.projectId)?.tint,
-                accessory: Display.duration(entry.seconds(at: model.now)), keywords: "continue resume",
+                // Finished sessions: the length is fixed, so the list doesn't depend on the ticking clock.
+                accessory: Display.duration(entry.seconds(at: entry.endedAt ?? entry.startedAt)),
+                keywords: "continue resume",
                 actions: actions)
         }
     }
@@ -417,10 +397,8 @@ final class PaletteController {
                             ? String(localized: "Start the timer") : String(localized: "Switch to this project"),
                         symbol: "play.fill"
                     ) { [unowned self] in
-                        model.switchTo(project.id)
-                        finish(
-                            String(localized: "Timer started"), detail: model.label(project.id),
-                            symbol: "play.circle.fill")
+                        model.start(projectId: project.id, announce: true)
+                        close()
                     },
                     PaletteAction(
                         id: "add", title: String(localized: "Add a session…"), symbol: "plus", key: .secondary
@@ -461,7 +439,8 @@ final class PaletteController {
                             id: "sync", title: String(localized: "Sync now"), symbol: "arrow.triangle.2.circlepath"
                         ) { [unowned self] in
                             Task { await model.syncNow() }
-                            finish(String(localized: "Syncing"), symbol: "arrow.triangle.2.circlepath")
+                            model.showToast(String(localized: "Syncing"), symbol: "arrow.triangle.2.circlepath")
+                            close()
                         }
                     ]))
         }
@@ -565,6 +544,9 @@ struct CommandPalette: View {
     static let height: CGFloat = 452
 
     var body: some View {
+        // One build of the lines per render, shared by the list, the footer and the action panel.
+        let items = palette.editor == nil ? palette.items : []
+        let current = palette.current(in: items)
         VStack(spacing: 0) {
             if let request = palette.editor {
                 editorHeader(request)
@@ -578,14 +560,14 @@ struct CommandPalette: View {
             } else {
                 searchField
                 Divider().opacity(0.6)
-                list
+                list(items)
             }
             Divider().opacity(0.6)
-            footer
+            footer(current)
         }
         .frame(width: Self.width, height: Self.height)
         .overlay(alignment: .bottomTrailing) {
-            if palette.actionsOpen, let item = palette.current, palette.editor == nil {
+            if palette.actionsOpen, let item = current {
                 ActionPanel(item: item, highlighted: palette.actionHighlighted) { palette.run($0) }
                     .padding(.trailing, 10).padding(.bottom, 44)
                     .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .bottomTrailing)))
@@ -609,7 +591,7 @@ struct CommandPalette: View {
             }
             .padding(.horizontal, 18).frame(height: 56)
             if let error = palette.error {
-                Label(error, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(Theme.danger)
+                ErrorText(error)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 18).padding(.bottom, 10)
             }
@@ -618,12 +600,7 @@ struct CommandPalette: View {
 
     private func editorHeader(_ request: EntryEditorRequest) -> some View {
         HStack(spacing: 10) {
-            Button(action: palette.back) {
-                Image(systemName: "chevron.left").font(.callout.weight(.semibold)).frame(width: 26, height: 26)
-                    .background(Control.muted, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .help("Back (esc)")
+            IconButton(symbol: "chevron.left", label: String(localized: "Back (esc)"), action: palette.back)
             Text(
                 request.entry == nil
                     ? (request.suggestion == nil ? "Add a session" : "Review the suggestion")
@@ -635,9 +612,8 @@ struct CommandPalette: View {
         .padding(.horizontal, 18).frame(height: 56)
     }
 
-    private var list: some View {
-        let items = palette.items
-        return ScrollViewReader { proxy in
+    private func list(_ items: [PaletteItem]) -> some View {
+        ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 1) {
                     if items.isEmpty {
@@ -673,11 +649,11 @@ struct CommandPalette: View {
         }
     }
 
-    private var footer: some View {
+    private func footer(_ current: PaletteItem?) -> some View {
         HStack(spacing: 10) {
             status
             Spacer()
-            if palette.editor == nil, let item = palette.current, let primary = item.actions.first {
+            if let item = current, let primary = item.actions.first {
                 Text(primary.title).font(.caption.weight(.medium))
                 KeyCap("↩")
                 if item.actions.count > 1 {
@@ -732,7 +708,7 @@ private struct PaletteRow: View {
         .padding(.horizontal, 10).frame(height: item.subtitle == nil ? 38 : 46)
         .background {
             if highlighted {
-                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.075))
+                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Control.selected)
             }
         }
         .contentShape(Rectangle())
@@ -775,17 +751,15 @@ private struct ActionPanel: View {
                 .padding(.horizontal, 10).frame(height: 32)
                 .background {
                     if index == highlighted {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.08))
+                        RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Control.selected)
                     }
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { run(action) }
             }
         }
-        .padding(5)
-        .frame(width: 290)
-        .background(Control.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Control.border))
+        .frame(width: 280)
+        .card(padding: 5)
         .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
     }
 }

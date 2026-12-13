@@ -5,7 +5,6 @@ import SwiftUI
 
 enum Control {
     static let height: CGFloat = 30
-    static let largeHeight: CGFloat = 34
     static let radius: CGFloat = 7
     /// The only border color, for fields, outline buttons, cards and table rules.
     static let border = Color(light: 0xE4E4E7, dark: 0x3A3A3F)
@@ -13,6 +12,8 @@ enum Control {
     static let muted = Color(light: 0xF4F4F5, dark: 0x2C2C30)
     static let hover = Color.primary.opacity(0.05)
     static let pressed = Color.primary.opacity(0.10)
+    /// The highlighted line of a list, the row under the pointer in a menu.
+    static let selected = Color.primary.opacity(0.075)
     /// Raised surfaces: cards, the selected tab, outline buttons and fields.
     static let surface = Color(light: 0xFFFFFF, dark: 0x1F1F22)
     /// Ink for the primary button and its inverse for the label.
@@ -27,22 +28,19 @@ extension View {
 
 // MARK: - Buttons
 
-/// Every content button. `primary`: the one main action of a context, in ink. `secondary`: a muted fill.
-/// `outline`: a bordered surface. `ghost`: no fill until the pointer is over it. `destructive`: red, and
-/// `destructiveGhost` for a red text action beside a dialog's buttons.
+/// Every content button. `primary`: the one main action of a context, in ink. `outline`: a bordered surface.
+/// `ghost`: no fill until the pointer is over it. `destructiveGhost`: a red text action beside a form's buttons.
 struct BallastButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary, outline, ghost, destructive, destructiveGhost }
+    enum Kind { case primary, outline, ghost, destructiveGhost }
     var kind: Kind = .outline
-    var large = false
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledButton(configuration: configuration, kind: kind, large: large)
+        StyledButton(configuration: configuration, kind: kind)
     }
 
     private struct StyledButton: View {
         let configuration: Configuration
         let kind: Kind
-        let large: Bool
         @Environment(\.isEnabled) private var isEnabled
         @State private var hovered = false
 
@@ -54,7 +52,7 @@ struct BallastButtonStyle: ButtonStyle {
                 .labelStyle(ButtonLabelStyle())
                 .foregroundStyle(foreground)
                 .padding(.horizontal, kind == .ghost || kind == .destructiveGhost ? 8 : 12)
-                .frame(minHeight: large ? Control.largeHeight : Control.height)
+                .frame(minHeight: Control.height)
                 .background(background, in: shape)
                 .overlay {
                     if kind == .outline { shape.strokeBorder(Control.border) }
@@ -76,18 +74,15 @@ struct BallastButtonStyle: ButtonStyle {
         private var background: Color {
             switch kind {
             case .primary: Control.ink
-            case .secondary: Control.muted
             case .outline: Control.surface
             case .ghost, .destructiveGhost: .clear
-            case .destructive: .red
             }
         }
         private var foreground: Color {
             switch kind {
             case .primary: Control.onInk
-            case .destructive: .white
             case .destructiveGhost: .red
-            case .secondary, .outline, .ghost: .primary
+            case .outline, .ghost: .primary
             }
         }
     }
@@ -105,10 +100,17 @@ private struct ButtonLabelStyle: LabelStyle {
 
 extension ButtonStyle where Self == BallastButtonStyle {
     static var primary: BallastButtonStyle { BallastButtonStyle(kind: .primary) }
-    static var secondary: BallastButtonStyle { BallastButtonStyle(kind: .secondary) }
     static var outline: BallastButtonStyle { BallastButtonStyle(kind: .outline) }
     static var ghost: BallastButtonStyle { BallastButtonStyle(kind: .ghost) }
-    static var destructive: BallastButtonStyle { BallastButtonStyle(kind: .destructive) }
+}
+
+/// A problem, in red, under the field it is about.
+struct ErrorText: View {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var body: some View {
+        Label(message, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(Theme.danger)
+    }
 }
 
 /// A square icon-only ghost button, for row actions.
@@ -146,32 +148,28 @@ private struct IconButtonStyle: ButtonStyle {
 
 extension View {
     /// A plain text field drawn as Ballast's input: a bordered surface, and a 3 pt accent ring while focused.
-    func ballastField(large: Bool = false) -> some View { modifier(FieldStyle(large: large)) }
+    func ballastField() -> some View { modifier(FieldStyle()) }
     /// The input frame alone, for controls that are not text fields (date pickers, menus).
-    func inputFrame(large: Bool = false, focused: Bool = false) -> some View {
-        modifier(InputFrame(large: large, focused: focused))
-    }
+    func inputFrame(focused: Bool = false) -> some View { modifier(InputFrame(focused: focused)) }
 }
 
 private struct FieldStyle: ViewModifier {
-    let large: Bool
     @FocusState private var focused: Bool
     func body(content: Content) -> some View {
         content
             .textFieldStyle(.plain)
             .focused($focused)
-            .inputFrame(large: large, focused: focused)
+            .inputFrame(focused: focused)
     }
 }
 
 private struct InputFrame: ViewModifier {
-    let large: Bool
     let focused: Bool
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Control.radius, style: .continuous)
         content
             .padding(.horizontal, 10)
-            .frame(height: large ? Control.largeHeight : Control.height)
+            .frame(height: Control.height)
             .background(Control.surface, in: shape)
             .overlay { shape.strokeBorder(focused ? Theme.accent : Control.border) }
             .background {
@@ -217,46 +215,6 @@ struct SwitchRow: View {
     }
 }
 
-// MARK: - Tabs
-
-/// Options side by side on a muted track; the selected one is a raised tab that slides between them.
-struct SegmentedControl<Value: Hashable>: View {
-    @Binding var selection: Value
-    let options: [(value: Value, label: String)]
-    @Namespace private var selectionShape
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options, id: \.value) { option in
-                let selected = option.value == selection
-                Button {
-                    selection = option.value
-                } label: {
-                    Text(option.label)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(selected ? .primary : .secondary)
-                        .padding(.horizontal, 12).frame(height: Control.height - 6)
-                        .frame(maxWidth: .infinity)
-                        .background {
-                            if selected {
-                                RoundedRectangle(cornerRadius: Control.radius - 2, style: .continuous)
-                                    .fill(Control.surface)
-                                    .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
-                                    .matchedGeometryEffect(id: "selection", in: selectionShape)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(Control.muted, in: RoundedRectangle(cornerRadius: Control.radius + 1, style: .continuous))
-        .animation(reduceMotion ? nil : Motion.shell, value: selection)
-    }
-}
-
 // MARK: - Badge
 
 /// A small label for a state ("Not billable", "Running", "Offline").
@@ -271,50 +229,5 @@ struct Badge: View {
             .background(
                 (tint ?? .primary).opacity(tint == nil ? 0.06 : 0.12),
                 in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-    }
-}
-
-// MARK: - Tables
-
-/// A table row: a rule below, a muted fill under the pointer, an accent wash when highlighted.
-struct ListRow<Content: View>: View {
-    var highlighted: Color? = nil
-    var showsRule = true
-    @ViewBuilder var content: Content
-    @State private var hovered = false
-    var body: some View {
-        content
-            .padding(.horizontal, 12).frame(minHeight: 44)
-            .background(highlighted?.opacity(0.10) ?? (hovered ? Control.hover : .clear))
-            .overlay(alignment: .bottom) {
-                if showsRule { Rectangle().fill(Control.border).frame(height: 1) }
-            }
-            .contentShape(Rectangle())
-            .onHover { hovered = $0 }
-    }
-}
-
-/// Column labels above a table, with the rule shadcn tables draw under their header.
-struct ColumnHeader<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        HStack(spacing: 12) { content }
-            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            .padding(.horizontal, 12).frame(height: 36)
-            .overlay(alignment: .bottom) { Rectangle().fill(Control.border).frame(height: 1) }
-    }
-}
-
-/// A thin bar showing a share of a total.
-struct ShareBar: View {
-    let value: Double
-    let tint: Color
-    var width: CGFloat = 56
-    var body: some View {
-        Capsule().fill(Control.muted).frame(width: width, height: 4)
-            .overlay(alignment: .leading) {
-                Capsule().fill(tint).frame(width: width * min(1, max(0, value)), height: 4)
-            }
-            .accessibilityHidden(true)
     }
 }

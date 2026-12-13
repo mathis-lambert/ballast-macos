@@ -40,7 +40,6 @@ final class FakeServer: Transport, @unchecked Sendable {
             return ok(page)
         }
         if path == "clients" { return ok(clients) }
-        if path == "time/budgets" { return ok([BudgetUsage]()) }
         guard path.hasPrefix("time/entries/"), let id = UUID(uuidString: String(path.dropFirst("time/entries/".count)))
         else {
             return status(404)

@@ -621,16 +621,6 @@
         }
       }
     },
-    "Create “%@”": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Créer « %@ »"
-          }
-        }
-      }
-    },
     "Date": {
       "localizations": {
         "fr": {
@@ -1251,16 +1241,6 @@
         }
       }
     },
-    "Return": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retour"
-          }
-        }
-      }
-    },
     "Review and add…": {
       "localizations": {
         "fr": {
@@ -1801,6 +1781,16 @@
         }
       }
     },
+    "The change couldn’t be saved.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La modification n’a pas pu être enregistrée."
+          }
+        }
+      }
+    },
     "The end must come after the start.": {
       "localizations": {
         "fr": {
@@ -2187,46 +2177,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "maintenant"
-          }
-        }
-      }
-    },
-    "⌘E · ⌘D · ⌘⌫": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "⌘E · ⌘D · ⌘⌫"
-          }
-        }
-      }
-    },
-    "⌘K": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "⌘K"
-          }
-        }
-      }
-    },
-    "⌘N": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "⌘N"
-          }
-        }
-      }
-    },
-    "⌘Return": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "⌘Retour"
           }
         }
       }

@@ -34,7 +34,7 @@ struct EntryEditor: View {
     /// Called after a save or a delete, and on Cancel.
     let done: () -> Void
     /// Bumped by the palette for ⌘S.
-    var saveSignal = 0
+    let saveSignal: Int
     @State private var title: String
     @State private var projectId: UUID?
     @State private var start: Date
@@ -73,7 +73,7 @@ struct EntryEditor: View {
             }
             fields
             if let validation {
-                Label(validation, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(Theme.danger)
+                ErrorText(validation)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             Spacer(minLength: 0)
@@ -162,12 +162,8 @@ struct EntryEditor: View {
     private func save() {
         guard let projectId else { return }
         let ended = running ? nil : end
-        if let ended, ended <= start {
-            validation = String(localized: "The end must come after the start.")
-            return
-        }
-        if (ended ?? start) > .now.addingTimeInterval(60) {
-            validation = String(localized: "A session can’t be in the future.")
+        if let problem = model.problem(start: start, end: ended) {
+            validation = problem
             return
         }
         var entry = request.entry ?? TimeEntry(projectId: projectId, startedAt: start)
@@ -176,15 +172,8 @@ struct EntryEditor: View {
         entry.startedAt = start
         entry.endedAt = ended
         entry.billable = billable
-        if let suggestion = request.suggestion {
-            model.accept(suggestion, as: entry)
-        } else {
-            model.save(entry)
-        }
+        model.record(entry, isNew: request.entry == nil, suggestion: request.suggestion, announce: true)
         validation = nil
-        model.showToast(
-            request.entry == nil ? String(localized: "Session added") : String(localized: "Session saved"),
-            detail: "\(Display.duration(entry.seconds(at: .now))) · \(model.label(projectId))")
         done()
     }
 }

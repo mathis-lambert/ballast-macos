@@ -50,71 +50,101 @@ struct BrandMark: Shape, Sendable {
     }()
 }
 
-/// The images of the menu-bar item, drawn once: the mark as a template (it follows the menu bar's colour),
-/// and project dots in colour.
+/// The images of the menu-bar item, drawn once per colour: the mark as a template (it follows the menu bar's
+/// colour), and project dots in colour. Keyed by the project's colour name: twelve colours, a bounded cache.
 @MainActor
 enum MenuBarImages {
-    /// The mark, 15 pt tall; `dot` adds a coloured dot at its lower right, `slashed` the offline sign.
-    static func mark(dot: NSColor? = nil, offline: Bool = false) -> NSImage {
-        let key = "\(dot?.description ?? "-")\(offline)"
-        if let cached = cache[key] { return cached }
-        let size = NSSize(width: dot == nil ? 11 : 15, height: 16)
-        let image = NSImage(size: size, flipped: true) { _ in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            let height: CGFloat = 14
-            let scale = height / BrandMark.bounds.height
-            context.saveGState()
-            context.translateBy(x: 0.5, y: 1)
-            context.scaleBy(x: scale, y: scale)
-            context.translateBy(x: -BrandMark.bounds.minX, y: -BrandMark.bounds.minY)
-            context.addPath(BrandMark.cgPath)
-            context.setFillColor(NSColor.black.withAlphaComponent(offline ? 0.45 : 1).cgColor)
-            context.fillPath(using: .evenOdd)
-            context.restoreGState()
-            if let dot {
-                let rect = NSRect(x: size.width - 7, y: size.height - 7, width: 6, height: 6)
-                context.setBlendMode(.clear)
-                context.fillEllipse(in: rect.insetBy(dx: -1.5, dy: -1.5))
-                context.setBlendMode(.normal)
-                context.setFillColor(dot.cgColor)
-                context.fillEllipse(in: rect)
+    /// The mark, 14 pt tall; `dot` (a project colour name) adds a coloured dot at its lower right.
+    static func mark(dot: String? = nil, offline: Bool = false) -> NSImage {
+        cached("mark-\(dot ?? "-")-\(offline)") {
+            let color = dot.map { NSColor(ProjectTint.color($0)) }
+            let size = NSSize(width: color == nil ? 11 : 15, height: 16)
+            let image = NSImage(size: size, flipped: true) { _ in
+                guard let context = NSGraphicsContext.current?.cgContext else { return false }
+                let scale = 14 / BrandMark.bounds.height
+                context.saveGState()
+                context.translateBy(x: 0.5, y: 1)
+                context.scaleBy(x: scale, y: scale)
+                context.translateBy(x: -BrandMark.bounds.minX, y: -BrandMark.bounds.minY)
+                context.addPath(BrandMark.cgPath)
+                context.setFillColor(NSColor.black.withAlphaComponent(offline ? 0.45 : 1).cgColor)
+                context.fillPath(using: .evenOdd)
+                context.restoreGState()
+                if let color {
+                    let rect = NSRect(x: size.width - 7, y: size.height - 7, width: 6, height: 6)
+                    context.setBlendMode(.clear)
+                    context.fillEllipse(in: rect.insetBy(dx: -1.5, dy: -1.5))
+                    context.setBlendMode(.normal)
+                    context.setFillColor(color.cgColor)
+                    context.fillEllipse(in: rect)
+                }
+                return true
             }
-            return true
+            // A coloured dot can't be a template; without one the mark follows the menu bar.
+            image.isTemplate = color == nil
+            return image
         }
-        // A coloured dot can't be a template; without one the mark follows the menu bar.
-        image.isTemplate = dot == nil
-        cache[key] = image
-        return image
     }
 
-    /// A 7 pt dot in the project's colour, before the elapsed time.
-    static func dot(_ color: NSColor, hollow: Bool = false) -> NSImage {
-        let key = "dot\(color.description)\(hollow)"
-        if let cached = cache[key] { return cached }
-        let image = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
-            let path = NSBezierPath(ovalIn: rect.insetBy(dx: 0.75, dy: 0.75))
-            if hollow {
-                color.setStroke()
-                path.lineWidth = 1.5
-                path.stroke()
-            } else {
-                color.setFill()
-                path.fill()
+    /// An 8 pt dot in a project colour, before the elapsed time; hollow while offline.
+    static func dot(_ name: String, hollow: Bool = false) -> NSImage {
+        cached("dot-\(name)-\(hollow)") {
+            let color = NSColor(ProjectTint.color(name))
+            let image = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+                let path = NSBezierPath(ovalIn: rect.insetBy(dx: 0.75, dy: 0.75))
+                if hollow {
+                    color.setStroke()
+                    path.lineWidth = 1.5
+                    path.stroke()
+                } else {
+                    color.setFill()
+                    path.fill()
+                }
+                return true
             }
-            return true
+            image.isTemplate = false
+            return image
         }
-        image.isTemplate = false
-        cache[key] = image
-        return image
     }
 
     private static var cache: [String: NSImage] = [:]
+    private static func cached(_ key: String, make: () -> NSImage) -> NSImage {
+        if let image = cache[key] { return image }
+        let image = make()
+        cache[key] = image
+        return image
+    }
+}
+
+/// What the menu-bar item shows, read in the app's body: a `MenuBarExtra` label only redraws when the scene
+/// itself observes the values it depends on.
+struct MenuBarReading: Equatable {
+    var style: MenuBarStyle
+    var offline: Bool
+    /// The running project's colour name, nil at rest.
+    var color: String?
+    var elapsed = ""
+    var spoken = ""
+    var project = ""
+
+    @MainActor init(_ model: AppModel) {
+        style = model.menuBarStyle
+        offline = model.isOffline
+        guard let running = model.running else { return }
+        let project = model.project(running.projectId)
+        let seconds = running.seconds(at: model.now)
+        color = project?.color ?? "slate"
+        elapsed = Display.clock(seconds)
+        spoken = Display.duration(seconds)
+        let name = project?.name ?? ""
+        self.project = name.count > 18 ? String(name.prefix(17)) + "…" : name
+    }
 }
 
 /// The menu-bar item: the mark at rest; while a timer runs, the project's dot and, as chosen in Settings, the
 /// elapsed time and the project. Offline, the mark fades and the dot is hollow.
 struct MenuBarLabel: View {
-    let model: AppModel
+    let reading: MenuBarReading
     @Environment(\.openSettings) private var settings
 
     var body: some View {
@@ -122,30 +152,26 @@ struct MenuBarLabel: View {
     }
 
     @ViewBuilder private var label: some View {
-        if let running = model.running {
-            let color = NSColor(model.project(running.projectId)?.tint ?? Theme.accent)
-            let elapsed = Display.clock(running.seconds(at: model.now))
-            switch model.menuBarStyle {
-            case .icon:
-                Image(nsImage: MenuBarImages.mark(dot: color, offline: model.isOffline))
-                    .accessibilityLabel("Timer running, \(Display.duration(running.seconds(at: model.now)))")
-            case .time, .project:
-                HStack(spacing: 5) {
-                    Image(nsImage: MenuBarImages.dot(color, hollow: model.isOffline))
-                    Text(verbatim: model.menuBarStyle == .project ? "\(short(running)) \(elapsed)" : elapsed)
+        if let color = reading.color {
+            Group {
+                switch reading.style {
+                case .icon:
+                    Image(nsImage: MenuBarImages.mark(dot: color, offline: reading.offline))
+                case .time, .project:
+                    HStack(spacing: 5) {
+                        Image(nsImage: MenuBarImages.dot(color, hollow: reading.offline))
+                        Text(
+                            verbatim: reading.style == .project
+                                ? "\(reading.project) \(reading.elapsed)" : reading.elapsed
+                        )
                         .monospacedDigit()
+                    }
                 }
-                .accessibilityLabel("Timer running, \(Display.duration(running.seconds(at: model.now)))")
             }
+            .accessibilityLabel("Timer running, \(reading.spoken)")
         } else {
-            Image(nsImage: MenuBarImages.mark(offline: model.isOffline))
-                .accessibilityLabel(model.isOffline ? "Ballast, offline" : "Ballast")
+            Image(nsImage: MenuBarImages.mark(offline: reading.offline))
+                .accessibilityLabel(reading.offline ? "Ballast, offline" : "Ballast")
         }
-    }
-
-    /// The project's name, cut to stay a menu-bar item.
-    private func short(_ entry: TimeEntry) -> String {
-        let name = model.project(entry.projectId)?.name ?? ""
-        return name.count > 18 ? String(name.prefix(17)) + "…" : name
     }
 }

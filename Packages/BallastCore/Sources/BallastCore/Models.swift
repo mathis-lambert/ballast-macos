@@ -140,33 +140,6 @@ public struct ChangePage: Codable, Sendable {
     public var more: Bool
 }
 
-/// `GET /time/budgets`: a contract in force and how much of its current period is used.
-public struct BudgetUsage: Codable, Sendable, Hashable, Identifiable {
-    public var contractId: UUID
-    public var clientId: UUID
-    public var projectId: UUID?
-    /// Civil days, `YYYY-MM-DD`, inclusive.
-    public var from: String
-    public var to: String
-    public var volumeHours: String
-    public var usedHours: String
-    public var remainingHours: String
-    public var percent: String
-    public var state: String
-    public var id: UUID { contractId }
-}
-
-/// `GET /time/unbilled`: finished, billable sessions no invoice holds yet, for one client.
-public struct UnbilledByClient: Codable, Sendable, Hashable, Identifiable {
-    public var clientId: UUID
-    public var clientName: String
-    public var hours: String
-    /// Value per currency code.
-    public var value: [String: String]
-    public var sessions: Int
-    public var id: UUID { clientId }
-}
-
 /// The `{ "data": … }` envelope of every API answer.
 struct Envelope<T: Decodable>: Decodable { var data: T }
 

@@ -21,8 +21,8 @@ the screen.
 
 - `Packages/BallastCore` (Swift package, GRDB): models of the REST API, `OAuth` (discovery, registration, PKCE,
   tokens, `AuthSession` that serialises refreshes), `BallastAPI`, `LocalStore` (SQLite mirror, outbox, replaced
-  versions, suggestions, observed log), `SyncEngine`, `QuickEntry`, `WorkingDay`, `Totals`, `Detect`,
-  `CalendarLayout`. No SwiftUI or AppKit.
+  versions, suggestions, observed log), `SyncEngine`, `QuickEntry`, `WorkingDay`, `Detect`. No
+  SwiftUI or AppKit.
 - `Ballast/` (the app target, a synchronised folder in `Ballast.xcodeproj`): `AppModel` (main actor, `@Observable`)
   owns sign-in, the sync loop and every action; views call it and never write to the store. `ActivityCenter` owns
   the suggestion sources. `Hotkeys` owns the global shortcuts (fixed ones and one per chosen project). There is no
@@ -48,7 +48,7 @@ the screen.
   the observed list (Settings), which can be cleared.
 - Tokens only in the Keychain (`KeychainTokens`); the file store exists in Debug builds for automated runs. Never log
   tokens, codes or URLs that carry them.
-- Follow DESIGN.md: native frame, Timeit's components inside, Liquid Glass only through `glass(_:tint:radius:)`, no
+- Follow DESIGN.md: native frame, Timeit's components inside, Liquid Glass only through `glass(radius:)`, no
   looping animations, `TimelineView` only for the running timer.
 - UI copy is English through `String(localized:)` and SwiftUI literals, with every key in French in
   `Ballast/Localizable.xcstrings` (counts as plural variations; Ballast's web vocabulary: minuteur, session, à

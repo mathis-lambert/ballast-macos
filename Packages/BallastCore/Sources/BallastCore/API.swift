@@ -64,10 +64,6 @@ public actor BallastAPI {
         try await get("time/changes", query: ["since": String(cursor), "limit": String(limit)])
     }
 
-    public func budgets() async throws -> [BudgetUsage] { try await get("time/budgets") }
-
-    public func unbilled() async throws -> [UnbilledByClient] { try await get("time/unbilled") }
-
     /// The session, or nil when it does not exist or was deleted.
     public func entry(_ id: UUID) async throws -> TimeEntry? {
         do {

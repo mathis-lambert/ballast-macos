@@ -16,24 +16,21 @@ Sources: Apple's [Human Interface Guidelines](https://developer.apple.com/design
 2. **The menu bar is the frame.** The panel is a `MenuBarExtra` window; Settings is the native Settings scene with grouped forms. No page titles or marketing headlines in the content.
 3. **One accent, the native way.** `AccentColor` in the asset catalog (Ballast's brand blue, #2C55D6 / #6B8CFF), declared with `NSAccentColorName`, so selection, focus rings and prominent buttons share it, and a user who picks another system accent sees theirs. In code, `Theme.accent` is `Color.accentColor`; never a hard-coded brand color.
 4. **System text styles.** `.title2` for the running timer, `.headline` for card titles, `.body`, `.subheadline` for secondary lines, `.caption` for axes and the calendar. No fixed point sizes, no rounded design, no uppercase tracked labels. Durations and amounts use monospaced digits.
-5. **Buttons are buttons.** One `primary` (ink) per context, `outline` or `secondary` beside it, `ghost` and `IconButton` for row actions, `destructiveGhost` for Delete in a dialog. No round floating action buttons, no colored text links.
-6. **Tables are calm.** A header with a rule, rows with a rule between them, a faint fill under the pointer, the running row washed with its project color; double-click edits, the context menu holds the rest.
+5. **Buttons are buttons.** One `primary` (ink) per context, `outline` beside it, `ghost` and `IconButton` for row actions, `destructiveGhost` for Delete in a dialog. No round floating action buttons, no colored text links.
 
 ## Components (Components.swift)
 
 | Piece | After shadcn | Here |
 | --- | --- | --- |
-| Button | variants default, secondary, outline, ghost, destructive | `BallastButtonStyle(kind:large:)`, 30 / 34 pt high, radius 7, hover and press overlays, 45 % when disabled |
+| Button | variants default, outline, ghost | `BallastButtonStyle(kind:)` (`primary`, `outline`, `ghost`, `destructiveGhost`), 30 pt high, radius 7, hover and press overlays, 45 % when disabled |
 | Input | 1 px border, shadow-xs, 3 px focus ring | `ballastField()` and `inputFrame()`: surface, `Control.border`, accent border and ring while focused |
-| Combobox | popover with a search field and a command list | `Combobox` (`Combobox.swift`): ↑↓, Return, Escape, sections, a check on the current value, optional "Create “…”"; used by `ProjectPicker` and the Switch menu |
-| Tabs | muted track, raised active tab | `SegmentedControl`, the raised tab slides with the shell spring |
+| Combobox | popover with a search field and a command list | `Combobox` (`Combobox.swift`): ↑↓, Return, Escape, sections, a check on the current value; used by `ProjectPicker` |
 | Switch | label and description beside a switch | `SwitchRow` |
 | Badge | small rounded label | `Badge` for "Offline · 3 waiting", "Signed out", counts |
-| Card | border, rounded-xl, faint shadow | `card()`: `Control.surface`, radius 12, `Control.border`, shadow at 4 % |
-| Table | header rule, row rules, muted hover | `ColumnHeader`, `ListRow`, `ShareBar` |
+| Card | border, rounded-xl, faint shadow | `card(padding:fill:)`: `Control.surface` (or `Theme.well` in the panel), radius 12, `Control.border`, shadow at 4 % |
 | Kbd | muted key | `KeyCap`, with an on-ink variant inside the primary button |
 
-Tokens live in `Control`: `border` (#E4E4E7 / #3A3A3F), `muted`, `surface`, `ink` and `onInk`, `hover`, `pressed`.
+Tokens live in `Control`: `border` (#E4E4E7 / #3A3A3F), `muted`, `surface`, `ink` and `onInk`, `hover`, `pressed`, `selected` (the highlighted line of a list). `ErrorText` is the red line under a field.
 
 ## Color
 
@@ -64,7 +61,7 @@ Keys go through `PaletteController.handle` (a local key monitor on the panel) be
 
 ## Glass, motion and performance
 
-As in Timeit: glass only for the running timer (`liveLens`), the palette and the HUD; no looping
+Glass, through `glass(radius:)`, only for what floats over other apps: the palette and the HUD; no looping
 animation; `TimelineView` only for the running timer (`LiveClock`). Motion is the shell spring for layout and
 `Motion.quick` for hover; values roll with `.numericText()`; Reduce Motion is honoured through `shellAnimation`. The menu-bar label ticks every few seconds from the model, in
-minutes.
+minutes; the app's body reads it (`MenuBarReading`), since a `MenuBarExtra` label redraws only for what the scene observes.

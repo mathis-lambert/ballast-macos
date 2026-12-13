@@ -102,10 +102,11 @@ struct ShortcutSettings: View {
             }
             Section {
                 ForEach(hotkeys.projects, id: \.self) { id in
+                    let project = model.project(id)
                     HStack {
-                        ProjectMark(tint: model.project(id)?.tint ?? .secondary, size: 8)
-                        Text(model.project(id) == nil ? String(localized: "Unknown project") : model.label(id))
-                            .foregroundStyle(model.project(id)?.archived == false ? .primary : .secondary)
+                        ProjectMark(tint: project?.tint ?? .secondary, size: 8)
+                        Text(project == nil ? String(localized: "Unknown project") : model.label(id))
+                            .foregroundStyle(project?.archived == false ? .primary : .secondary)
                         Spacer()
                         KeyboardShortcuts.Recorder(for: .project(id))
                         Button("Remove", systemImage: "minus.circle") { hotkeys.remove(id) }
@@ -129,11 +130,12 @@ struct ShortcutSettings: View {
                     .foregroundStyle(.secondary)
             }
             Section {
-                LabeledContent("Return", value: String(localized: "Run the first action"))
-                LabeledContent("⌘Return", value: String(localized: "Run the second action"))
-                LabeledContent("⌘K", value: String(localized: "Show every action"))
-                LabeledContent("⌘E · ⌘D · ⌘⌫", value: String(localized: "Edit, duplicate, delete"))
-                LabeledContent("⌘N", value: String(localized: "Add a session"))
+                key(["↩"], String(localized: "Run the first action"))
+                key([PaletteKey.secondary.label], String(localized: "Run the second action"))
+                key(["⌘K"], String(localized: "Show every action"))
+                key(
+                    [PaletteKey.edit, .duplicate, .delete].map(\.label), String(localized: "Edit, duplicate, delete"))
+                key([PaletteKey.new.label], String(localized: "Add a session"))
             } header: {
                 Text("In the palette")
             } footer: {
@@ -144,6 +146,14 @@ struct ShortcutSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func key(_ keys: [String], _ action: String) -> some View {
+        LabeledContent {
+            HStack(spacing: 4) { ForEach(keys, id: \.self) { KeyCap($0) } }
+        } label: {
+            Text(action)
+        }
     }
 }
 

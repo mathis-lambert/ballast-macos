@@ -1,5 +1,6 @@
 #if DEBUG
     import AppKit
+    import BallastCore
     import SwiftUI
 
     /// Debug builds only: with `BALLAST_SNAPSHOT_DIR` set, renders the menu-bar panel, the palette (its list,
@@ -15,8 +16,12 @@
             if environment["BALLAST_SNAPSHOT_SIGNED_IN"] == "1" { model.simulateSignedIn() }
             Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { _ in
                 Task { @MainActor in
-                    let hotkeys = Hotkeys(model: model)
+                    // Shortcut settings over throwaway defaults: nothing reaches this Mac's preferences.
+                    let suite = "fr.mathislambert.Ballast.snapshot"
+                    let defaults = UserDefaults(suiteName: suite)!
+                    let hotkeys = Hotkeys(model: model, defaults: defaults, live: false)
                     if let first = model.recentProjects.first { hotkeys.add(first) }
+                    defer { defaults.removePersistentDomain(forName: suite) }
                     for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                         render(
                             MenuBarPanel(model: model, activity: activity), appearance: appearance,
@@ -50,11 +55,23 @@
                             appearance: appearance, to: "\(dir)/settings-\(name).png",
                             size: NSSize(width: 540, height: 640))
                     }
-                    model.simulateIdle()
-                    for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-                        render(
-                            MenuBarPanel(model: model, activity: activity), appearance: appearance,
-                            to: "\(dir)/panel-idle-\(name).png")
+                    // The idle panel: a copy of the mirror with the timer stopped, so this one stays as it is.
+                    if let source = environment["BALLAST_DATABASE"] {
+                        let copy = "\(dir)/idle.sqlite"
+                        for suffix in ["", "-wal", "-shm"] {
+                            try? FileManager.default.removeItem(atPath: copy + suffix)
+                            try? FileManager.default.copyItem(atPath: source + suffix, toPath: copy + suffix)
+                        }
+                        if let store = try? LocalStore(path: copy) {
+                            let idle = AppModel(store: store)
+                            idle.simulateSignedIn()
+                            idle.stop()
+                            for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                                render(
+                                    MenuBarPanel(model: idle, activity: activity), appearance: appearance,
+                                    to: "\(dir)/panel-idle-\(name).png")
+                            }
+                        }
                     }
                     FileManager.default.createFile(atPath: "\(dir)/done", contents: nil)
                 }

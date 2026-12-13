@@ -12,7 +12,6 @@ final class PaletteWindow {
     private var controller: PaletteController?
     private static let radius: CGFloat = 18
     /// Room around the palette for its ring; the shadow is the window's own.
-    private static let margin: CGFloat = 0
 
     var isVisible: Bool { panel?.isVisible == true }
 
@@ -31,7 +30,7 @@ final class PaletteWindow {
         let host = NSHostingView(rootView: Self.content(controller))
         // A fixed size, set before placing: a size that grows after layout would push the panel off centre.
         let size = NSSize(
-            width: CommandPalette.width + 2 * Self.margin, height: CommandPalette.height + 2 * Self.margin)
+            width: CommandPalette.width, height: CommandPalette.height)
         host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: size)
         panel.contentView = host
@@ -39,7 +38,7 @@ final class PaletteWindow {
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {
             panel.setFrameOrigin(
-                NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - frame.height * 0.18 - size.height + Self.margin)
+                NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - frame.height * 0.18 - size.height)
             )
         }
         NSApp.activate()
@@ -96,11 +95,10 @@ final class PaletteWindow {
     static func content(_ controller: PaletteController) -> some View {
         CommandPalette(palette: controller)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .glass(.panel, radius: radius)
+            .glass(radius: radius)
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.primary.opacity(0.12))
             )
-            .padding(margin)
             .tint(Theme.accent)
     }
 }

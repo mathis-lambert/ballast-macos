@@ -10,7 +10,7 @@ struct MenuBarPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
-            if model.account == nil || model.connection == .signedOut || model.connection == .signingIn {
+            if !model.isSignedIn || model.connection == .signingIn {
                 SignInView(model: model).padding(.horizontal, 14).padding(.bottom, 14)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
@@ -102,9 +102,7 @@ struct TimerCard: View {
         Group {
             if let entry = model.running { running(entry) } else { idle }
         }
-        .padding(12)
-        .background(Theme.well, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Control.border))
+        .card(padding: 12, fill: Theme.well)
         .shellAnimation(value: model.running?.id)
     }
 
@@ -112,14 +110,14 @@ struct TimerCard: View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("What are you working on?", text: $model.timerTitle)
                 .textFieldStyle(.plain)
-                .onSubmit(model.toggleTimer)
+                .onSubmit { model.toggleTimer() }
                 .accessibilityLabel("Description")
                 .padding(.horizontal, 2)
             HStack(spacing: 8) {
                 ProjectPicker(
                     model: model,
                     selection: Binding(get: { model.nextTimerProject }, set: { model.timerProject = $0 }))
-                RoundButton(symbol: "play.fill", label: String(localized: "Start"), action: model.toggleTimer)
+                RoundButton(symbol: "play.fill", label: String(localized: "Start"), action: { model.toggleTimer() })
                     .disabled(model.nextTimerProject == nil)
                     .help("Start the timer (\(ShortcutText.toggleTimer))")
             }
@@ -217,7 +215,7 @@ struct SwitchMenu: View {
             ForEach(clients, id: \.self) { clientId in
                 Section(model.client(clientId)?.name ?? "") {
                     ForEach(byClient[clientId]!.sorted { $0.name < $1.name }) { project in
-                        Button(project.name) { model.switchTo(project.id) }
+                        Button(project.name) { model.start(projectId: project.id) }
                     }
                 }
             }
@@ -292,14 +290,8 @@ private struct ResumeRow: View {
                 }
                 .frame(width: 12)
                 VStack(alignment: .leading, spacing: 0) {
-                    // Without a description, the project is the title: no column of "No description".
-                    Text(entry.title.isEmpty ? model.project(entry.projectId)?.name ?? "" : entry.title)
-                        .lineLimit(1)
-                    Text(
-                        entry.title.isEmpty
-                            ? model.client(ofProject: entry.projectId)?.name ?? "" : model.label(entry.projectId)
-                    )
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(model.lineTitle(entry)).lineLimit(1)
+                    Text(model.lineSubtitle(entry)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 Text(verbatim: "⌘\(key)").font(.callout).foregroundStyle(.secondary)
@@ -347,7 +339,7 @@ struct SyncStatus: View {
     var body: some View {
         if let (text, tint) = state {
             HStack(spacing: 5) {
-                Circle().fill(tint).frame(width: 6, height: 6)
+                ProjectMark(tint: tint, size: 6)
                 Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             .help(help)

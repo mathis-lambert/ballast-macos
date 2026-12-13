@@ -9,7 +9,6 @@ enum Theme {
     static let positive = Color(light: 0x16855C, dark: 0x4CC994)
     static let warning = Color(light: 0xB7800F, dark: 0xE2B456)
     static let danger = Color(light: 0xC4321F, dark: 0xF07A58)
-    static let divider = Color.primary.opacity(0.08)
     static let hairline = Color.primary.opacity(0.06)
     static let cardRadius: CGFloat = 12
     /// The menu-bar panel's surface, and a well inside it.
@@ -84,20 +83,11 @@ enum Display {
         let total = Int(max(0, seconds))
         return String(format: "%d:%02d", total / 3600, total / 60 % 60)
     }
-    static func hours(_ seconds: TimeInterval) -> String {
-        (Decimal(seconds) / 3600).rounded(1).formatted(.number.precision(.fractionLength(0...1))) + " h"
-    }
-    static func money(_ value: Decimal, currency: String) -> String {
-        value.formatted(.currency(code: currency).precision(.fractionLength(0)))
-    }
     static func time(_ date: Date, zone: TimeZone) -> String {
         date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: zone))
     }
     static func range(_ entry: TimeEntry, zone: TimeZone) -> String {
         "\(time(entry.startedAt, zone: zone))–\(entry.endedAt.map { time($0, zone: zone) } ?? String(localized: "now"))"
-    }
-    static func weekday(_ date: Date, zone: TimeZone) -> String {
-        date.formatted(Date.FormatStyle(timeZone: zone).weekday(.narrow))
     }
     static func dayAndTime(_ date: Date, zone: TimeZone) -> String {
         date.formatted(Date.FormatStyle(timeZone: zone).weekday(.abbreviated).hour().minute())
@@ -111,15 +101,13 @@ extension TimeEntry {
 // MARK: - Surfaces
 
 extension View {
-    /// A card: a bordered surface with a faint shadow.
-    func card(padding: CGFloat = 14) -> some View {
+    /// A card: a bordered surface (`fill`, the content surface by default) with a faint shadow.
+    func card(padding: CGFloat = 14, fill: Color = Control.surface) -> some View {
         self.padding(padding)
-            .background(Control.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Control.border))
             .shadow(color: .black.opacity(0.04), radius: 2, y: 1)
     }
-    /// Secondary label above a value or for a column.
-    func fieldLabel() -> some View { font(.subheadline).foregroundStyle(.secondary) }
     /// Hover feedback for menu-like rows in the menu-bar panel.
     func hoverHighlight() -> some View { modifier(HoverHighlight()) }
 }
@@ -130,7 +118,7 @@ private struct HoverHighlight: ViewModifier {
         content
             .background(
                 RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
-                    .fill(Color.primary.opacity(hovered ? 0.07 : 0))
+                    .fill(hovered ? Control.selected : .clear)
             )
             .contentShape(RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous))
             .onHover { hovered = $0 }
@@ -174,18 +162,5 @@ struct MenuRow<Label: View>: View {
                 .hoverHighlight()
         }
         .buttonStyle(.plain)
-    }
-}
-
-/// A section title in the panel, with an optional value on the right.
-struct SectionHeader: View {
-    let title: String
-    var value: String? = nil
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            Spacer()
-            if let value { Text(value).font(.subheadline).monospacedDigit().foregroundStyle(.secondary) }
-        }
     }
 }

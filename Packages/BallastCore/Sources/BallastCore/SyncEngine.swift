@@ -110,7 +110,6 @@ public actor SyncEngine {
             if !page.more { break }
         }
         if let clients = try? await api.clients() { try store.replaceClients(clients) }
-        if let budgets = try? await api.budgets() { try store.setMeta("budgets", budgets) }
         try store.setMeta("lastSync", Date.now)
     }
 }

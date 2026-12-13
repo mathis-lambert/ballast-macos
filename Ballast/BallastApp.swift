@@ -1,6 +1,5 @@
 import AppKit
 import BallastCore
-import KeyboardShortcuts
 import SwiftUI
 
 @main
@@ -21,7 +20,12 @@ struct BallastApp: App {
         _model = State(initialValue: model)
         let activity = ActivityCenter(model: model)
         _activity = State(initialValue: activity)
-        _hotkeys = State(initialValue: Hotkeys(model: model))
+        var snapshot = false
+        #if DEBUG
+            // Snapshot runs leave this Mac's global shortcuts to the app that is running.
+            snapshot = ProcessInfo.processInfo.environment["BALLAST_SNAPSHOT_DIR"] != nil
+        #endif
+        _hotkeys = State(initialValue: Hotkeys(model: model, live: !snapshot))
         AppDelegate.model = model
         #if DEBUG
             Snapshot.startIfRequested(model: model, activity: activity)
@@ -34,7 +38,7 @@ struct BallastApp: App {
                 .tint(Theme.accent)
                 .task { updater.start() }
         } label: {
-            MenuBarLabel(model: model)
+            MenuBarLabel(reading: MenuBarReading(model))
         }
         .menuBarExtraStyle(.window)
 
@@ -51,6 +55,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls { Self.model?.handle(url) }
     }
-
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }

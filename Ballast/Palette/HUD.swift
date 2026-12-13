@@ -101,7 +101,7 @@ struct HUDView: View {
         }
         .padding(.horizontal, 16).frame(minHeight: 44)
         .fixedSize()
-        .glass(.panel, radius: 22)
+        .glass(radius: 22)
         .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
         .padding(18)
     }
