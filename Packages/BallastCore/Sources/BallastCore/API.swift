@@ -34,14 +34,6 @@ public enum APIError: Error, Equatable, Sendable {
     /// 5xx or 429: the server answered but could not do it now.
     case unavailable(status: Int)
     case invalidResponse
-
-    /// Errors after which the same request may succeed later.
-    public var isTransient: Bool {
-        switch self {
-        case .offline, .unavailable: true
-        default: false
-        }
-    }
 }
 
 /// The REST API of one Ballast server (`<base>/api/v1`), authenticated with OAuth tokens.

@@ -41,7 +41,7 @@ is unreachable it retries with a backoff up to a minute.
    same session are rebased on the version it produced.
 2. **Pull**: `GET /time/changes?since=<cursor>` pages through what changed since the last round (projects, sessions,
    tombstones). Sessions with queued operations keep their local state until the outbox settles them.
-3. Clients and contract budgets are refreshed and cached for offline reading.
+3. Clients are refreshed and cached for offline reading.
 
 ## Conflicts, per session
 

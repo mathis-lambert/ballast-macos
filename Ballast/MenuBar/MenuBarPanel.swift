@@ -309,6 +309,21 @@ private struct ResumeRow: View {
 }
 
 /// "3 to review" → the palette, where each one is a line with its actions.
+/// The actions on a finished session, for the resume rows' context menu.
+private struct SessionMenu: View {
+    let model: AppModel
+    let entry: TimeEntry
+    var body: some View {
+        Button(entry.isBilled ? "View…" : "Edit…", systemImage: "pencil") { model.edit(entry) }
+        Button("Continue", systemImage: "play") { model.start(projectId: entry.projectId, title: entry.title) }
+        Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicate(entry) }
+        if !entry.isBilled {
+            Divider()
+            Button("Delete", systemImage: "trash", role: .destructive) { model.delete(entry) }
+        }
+    }
+}
+
 private struct ReviewRow: View {
     let model: AppModel
     var body: some View {

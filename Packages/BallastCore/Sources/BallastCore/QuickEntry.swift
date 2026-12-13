@@ -9,8 +9,6 @@ public struct QuickEntry: Sendable, Equatable {
     /// Nil: start a timer now.
     public var interval: DateInterval?
 
-    public var startsTimer: Bool { interval == nil }
-
     public static func parse(
         _ text: String, projects: [Project], clients: [Client], recent: [TimeEntry] = [], now: Date = .now,
         day: WorkingDay

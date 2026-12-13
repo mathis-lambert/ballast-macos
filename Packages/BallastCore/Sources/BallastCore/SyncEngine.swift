@@ -39,13 +39,6 @@ public actor SyncEngine {
         return report
     }
 
-    /// Pulls only (cheap), for frequent polling when nothing is queued.
-    public func pullOnly() async throws -> Report {
-        var report = Report()
-        try await pull(&report)
-        return report
-    }
-
     // MARK: Outbox
 
     func push(_ report: inout Report) async throws {

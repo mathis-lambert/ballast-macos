@@ -51,7 +51,7 @@ private func at(_ string: String) -> Date { ISO8601.parse(string)! }
     @Test func withoutATimeItStartsATimer() {
         let projects = projects
         let entry = QuickEntry.parse("pipe backfill", projects: projects, clients: [client], day: paris)
-        #expect(entry.startsTimer)
+        #expect(entry.interval == nil)
         #expect(entry.projectId == projects[0].id)
         #expect(entry.title == "backfill")
     }
