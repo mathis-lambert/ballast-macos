@@ -110,6 +110,26 @@ private func item(_ from: Double, _ to: Double, _ app: String, _ title: String) 
         #expect(sessions.first?.hints.branches == ["ellie@feat/onboarding"])
     }
 
+    @Test func aSessionTakesItsProjectsServiceEventsElseTheUnattributedOnes() throws {
+        let other = UUID()
+        let json = #"""
+            [{ "id": "a", "provider": "github", "at": "2026-12-14T10:00:00Z", "title": "Ellie PR",
+               "projectId": "\#(ellie.uuidString)" },
+             { "id": "b", "provider": "linear", "at": "2026-12-14T10:05:00Z", "title": "Loose issue" },
+             { "id": "c", "provider": "slack", "at": "2026-12-14T10:10:00Z", "title": "Other",
+               "projectId": "\#(other.uuidString)" }]
+            """#
+        let events = try JSONDecoder.ballast.decode([ConnectorEvent].self, from: Data(json.utf8))
+        #expect(SummaryRequest.events(events, for: ellie).map(\.id) == ["a"])
+        // No rule placed anything on this project: the unattributed events stand in, never another project's.
+        #expect(SummaryRequest.events(events, for: UUID()).map(\.id) == ["b"])
+        let entry = TimeEntry(projectId: other, startedAt: at(0), endedAt: at(60))
+        let request = SummaryRequest(
+            session: entry, end: at(60), project: "Other", language: "en", local: [], remote: events, earlier: [],
+            zone: utc)
+        #expect(request.remote.map(\.detail) == ["Other"])
+    }
+
     @Test func aStoppedSessionsRequestFindsTheSessionItContinues() throws {
         let entry = TimeEntry(projectId: ellie, startedAt: at(0), endedAt: at(60))
         let request = SummaryRequest(

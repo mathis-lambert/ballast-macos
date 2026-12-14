@@ -30,6 +30,7 @@ let package = Package(
         .target(name: "SourceSupport", dependencies: ["ActivityKit"]),
         .testTarget(name: "ActivityKitTests", dependencies: ["ActivityKit", core]),
         .testTarget(name: "ActivityStoreTests", dependencies: ["ActivityStore"]),
+        .testTarget(name: "SourceSupportTests", dependencies: ["SourceSupport"]),
     ]
         // Every source may check its permissions (never prompting: Settings asks).
         + sources.map { .target(name: $0, dependencies: ["ActivityKit", "SourceSupport", "Permissions"]) }

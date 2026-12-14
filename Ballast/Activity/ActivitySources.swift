@@ -23,7 +23,7 @@ extension SourceRegistry {
             BrowserSource.self, title: String(localized: "Browser tabs"),
             detail: String(
                 localized:
-                    "The address and title of the tab in front in Safari, Chrome, Arc, Brave or Edge. Private windows are skipped."
+                    "The address and title of the tab in front in Safari, Chrome, Arc, Brave or Edge. Private windows are skipped, except in Safari, which doesn’t say which are private: exclude Safari to keep them out."
             ), symbol: "safari")
         registry.register(
             WorkFolderSource.self, title: String(localized: "Work folders"),
@@ -32,7 +32,9 @@ extension SourceRegistry {
         registry.register(
             GitSource.self, title: String(localized: "Commits"),
             detail: String(
-                localized: "Your commits in the work folders that are repositories: times, branches, subjects."),
+                localized:
+                    "Your commits in the work folders’ git repositories, up to two levels inside: times, branches, subjects."
+            ),
             symbol: "arrow.triangle.branch", tint: "teal",
             words: { work in (work.title, String(localized: "\(work.count) commits in \(work.place ?? "")")) })
         registry.register(

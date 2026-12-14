@@ -113,7 +113,7 @@ struct ActivitySettings: View {
             Text("Work folders")
         } footer: {
             Text(
-                "Activity in a folder linked to a project proposes its timer. Folders that are git repositories also give their commits."
+                "Activity in a folder linked to a project proposes its timer. Git repositories in these folders, up to two levels inside, also give their commits."
             )
             .foregroundStyle(.secondary)
         }
