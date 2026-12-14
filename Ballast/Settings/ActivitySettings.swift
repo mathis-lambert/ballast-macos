@@ -98,10 +98,10 @@ struct ActivitySettings: View {
                     }
                     .help(folder.path)
                     Spacer()
-                    ProjectMenu(model: model, selection: folder.projectId) { id in
+                    TargetMenu(model: model, selection: folder.target) { target in
                         activity.update { preferences in
                             if let index = preferences.folders.firstIndex(of: folder) {
-                                preferences.folders[index].projectId = id
+                                preferences.folders[index].target = target
                             }
                         }
                     }
@@ -113,7 +113,7 @@ struct ActivitySettings: View {
             Text("Work folders")
         } footer: {
             Text(
-                "Activity in a folder linked to a project proposes its timer. Git repositories in these folders, up to two levels inside, also give their commits."
+                "Link a folder to a whole client or to one project: activity in it proposes a timer. A folder inside another linked one wins. Git repositories in these folders, up to two levels inside, also give their commits."
             )
             .foregroundStyle(.secondary)
         }
@@ -131,13 +131,15 @@ struct ActivitySettings: View {
             }
             Button("Add a rule") {
                 guard let project = model.nextTimerProject else { return }
-                activity.update { $0.rules.append(AttributionRule(match: .domain, pattern: "", projectId: project)) }
+                activity.update {
+                    $0.rules.append(AttributionRule(match: .domain, pattern: "", target: .project(project)))
+                }
             }
             .disabled(model.activeProjects.isEmpty)
         } header: {
             Text("Rules")
         } footer: {
-            Text("An app, a website or words in a window title that always mean one project.")
+            Text("An app, a website or words in a window title that always mean one client or one project.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -313,7 +315,7 @@ struct PermissionRow: View {
     }
 }
 
-/// "Website hybird.atlassian.net → Hybird · Ellie".
+/// "Website hybird.atlassian.net → Hybird · Ellie", or "→ Hybird" for the whole client.
 private struct RuleRow: View {
     let model: AppModel
     let activity: ActivityCenter
@@ -332,8 +334,8 @@ private struct RuleRow: View {
                 .labelsHidden()
                 .onAppear { pattern = rule.pattern }
                 .onChange(of: pattern) { _, value in change { $0.pattern = value } }
-            ProjectMenu(model: model, selection: rule.projectId, allowsNone: false) { id in
-                if let id { change { $0.projectId = id } }
+            TargetMenu(model: model, selection: rule.target, allowsNone: false) { target in
+                if let target { change { $0.target = target } }
             }
             RemoveButton { activity.update { $0.rules.removeAll { $0.id == rule.id } } }
         }
@@ -354,20 +356,62 @@ private struct RuleRow: View {
     }
 }
 
-/// A native menu of the active projects, by client.
-struct ProjectMenu: View {
+/// A native menu of what a folder or a rule links to: each client with active projects, selectable as a whole
+/// ("Hybird — whole client"), its projects indented below it. The closed menu shows "Hybird" or "Hybird · Ellie".
+struct TargetMenu: View {
     let model: AppModel
-    let selection: UUID?
+    let selection: Target?
     var allowsNone = true
-    let select: (UUID?) -> Void
+    let select: (Target?) -> Void
 
     var body: some View {
-        Picker("Project", selection: Binding(get: { selection }, set: { select($0) })) {
-            if allowsNone { Text("No project").tag(UUID?.none) }
-            ForEach(model.activeProjects) { Text(model.label($0.id)).tag(Optional($0.id)) }
+        // The menu lists the choices with a check on the current one; its button names the target in full.
+        Menu {
+            Picker("Link to", selection: Binding(get: { selection }, set: { select($0) })) {
+                if allowsNone { Text("Not linked").tag(Target?.none) }
+                ForEach(groups, id: \.client.id) { group in
+                    Divider()
+                    Text("\(group.client.name) — whole client").tag(Optional(Target.client(group.client.id)))
+                    ForEach(group.projects) { project in
+                        // Indented under its client (NSMenu's indentation isn't reachable from SwiftUI).
+                        Text(verbatim: "\u{2003}\(project.name)").tag(Optional(Target.project(project.id)))
+                    }
+                }
+                // A target no longer listed (an archived project, a client without active projects) still shows.
+                if let selection, !listed(selection) { Text(model.label(selection)).tag(Optional(selection)) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Text(title)
         }
-        .labelsHidden()
-        .frame(width: 190)
+        .fixedSize()
+        .frame(width: 210, alignment: .trailing)
+        .help(title)
+    }
+
+    /// "Hybird (whole client)", "Hybird · Ellie", "Not linked".
+    private var title: String {
+        switch selection {
+        case .client: String(localized: "\(model.label(selection)) (whole client)")
+        case .project: model.label(selection)
+        case nil: String(localized: "Not linked")
+        }
+    }
+
+    private var groups: [(client: Client, projects: [Project])] {
+        let projects = model.activeProjects
+        return model.clients.compactMap { client in
+            let own = projects.filter { $0.clientId == client.id }.sorted { $0.name < $1.name }
+            return own.isEmpty ? nil : (client, own)
+        }
+        .sorted { $0.client.name.localizedCaseInsensitiveCompare($1.client.name) == .orderedAscending }
+    }
+
+    private func listed(_ target: Target) -> Bool {
+        groups.contains { group in
+            target == .client(group.client.id) || group.projects.contains { target == .project($0.id) }
+        }
     }
 }
 

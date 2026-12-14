@@ -48,7 +48,7 @@ private func api(_ transport: Canned) -> BallastAPI {
         #expect(connectors[2].status?.rawValue == "rate_limited")
     }
 
-    @Test func eventsDecodeWhateverTheirKindAndKeepOnlyAReadableProject() async throws {
+    @Test func eventsDecodeWhateverTheirKindAndKeepOnlyAReadableProjectAndClient() async throws {
         let transport = Canned(
             """
             { "data": { "events": [
@@ -57,17 +57,23 @@ private func api(_ transport: Canned) -> BallastAPI {
                 "hints": { "repository": "m/ellie", "branch": "feat/ENG-142-onboarding", "issue": "ENG-142" },
                 "projectId": "6b0f3c1e-2f6b-4b8e-9d55-1f2a3b4c5d6e" },
               { "id": "e2", "provider": "figma", "kind": "design_review", "at": "2026-12-14T11:00:00Z",
-                "title": "Mockups", "hints": {}, "projectId": "not-a-uuid" }
+                "title": "Mockups", "hints": {}, "projectId": "not-a-uuid", "clientId": 7 },
+              { "id": "e3", "provider": "linear", "at": "2026-12-14T12:00:00Z", "title": "Triage",
+                "projectId": null, "clientId": "0d6c1c5e-8a3b-4f52-9a40-2b1e7c9d4f10" }
             ] } }
             """)
         let from = ISO8601.parse("2026-12-14T08:00:00Z")!
         let events = try await api(transport).activityEvents(
             in: DateInterval(start: from, duration: 3600 * 8),
             projectId: UUID(uuidString: "6B0F3C1E-2F6B-4B8E-9D55-1F2A3B4C5D6E"))
-        #expect(events.count == 2)
-        #expect(events.map(\.provider) == ["github", "figma"] && events[0].hints.issue == "ENG-142")
+        #expect(events.count == 3)
+        #expect(events.map(\.provider) == ["github", "figma", "linear"] && events[0].hints.issue == "ENG-142")
         #expect(events[0].projectId == UUID(uuidString: "6b0f3c1e-2f6b-4b8e-9d55-1f2a3b4c5d6e"))
         #expect(events[1].projectId == nil && events[1].hints == ConnectorEvent.Hints() && events[1].endAt == nil)
+        #expect(events[0].clientId == nil && events[1].clientId == nil)
+        #expect(
+            events[2].projectId == nil && events[2].clientId == UUID(uuidString: "0d6c1c5e-8a3b-4f52-9a40-2b1e7c9d4f10")
+        )
         let query = URLComponents(url: transport.request!.url!, resolvingAgainstBaseURL: false)!.queryItems!
         #expect(query.first { $0.name == "projectId" }?.value == "6b0f3c1e-2f6b-4b8e-9d55-1f2a3b4c5d6e")
         #expect(query.first { $0.name == "from" }?.value == "2026-12-14T08:00:00.000Z")

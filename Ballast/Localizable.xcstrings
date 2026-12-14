@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ (whole client)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (tout le client)"
+          }
+        }
+      }
+    },
+    "%@ — whole client": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — tout le client"
+          }
+        }
+      }
+    },
     "%@: %lld events": {
       "localizations": {
         "en": {
@@ -361,16 +381,6 @@
         }
       }
     },
-    "Activity in a folder linked to a project proposes its timer. Git repositories in these folders, up to two levels inside, also give their commits.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une activité dans un dossier lié à un projet propose son minuteur. Les dépôts git de ces dossiers, jusqu’à deux niveaux à l’intérieur, donnent aussi leurs commits."
-          }
-        }
-      }
-    },
     "Activity in a linked folder, or matching a rule, with no timer running.": {
       "localizations": {
         "fr": {
@@ -531,12 +541,12 @@
         }
       }
     },
-    "An app, a website or words in a window title that always mean one project.": {
+    "An app, a website or words in a window title that always mean one client or one project.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une app, un site ou des mots dans un titre de fenêtre qui désignent toujours un projet."
+            "value": "Une app, un site ou des mots dans un titre de fenêtre qui désignent toujours un client ou un projet."
           }
         }
       }
@@ -1291,6 +1301,26 @@
         }
       }
     },
+    "Link a folder to a whole client or to one project: activity in it proposes a timer. A folder inside another linked one wins. Git repositories in these folders, up to two levels inside, also give their commits.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liez un dossier à tout un client ou à un projet : l’activité dedans propose un minuteur. Un dossier dans un autre dossier lié l’emporte. Les dépôts Git de ces dossiers, jusqu’à deux niveaux à l’intérieur, donnent aussi leurs commits."
+          }
+        }
+      }
+    },
+    "Link to": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lier à"
+          }
+        }
+      }
+    },
     "Mac asleep": {
       "localizations": {
         "fr": {
@@ -1497,6 +1527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Non connecté"
+          }
+        }
+      }
+    },
+    "Not linked": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non lié"
           }
         }
       }

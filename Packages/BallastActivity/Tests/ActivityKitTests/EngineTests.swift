@@ -6,7 +6,7 @@ import Testing
 
 let paris = WorkingDay(timeZone: TimeZone(identifier: "Europe/Paris")!)
 let ellie = UUID()
-let hybird = WorkFolder(path: "/Users/me/Code/hybird", projectId: ellie)
+let hybird = WorkFolder(path: "/Users/me/Code/hybird", target: .project(ellie))
 let t0 = ISO8601.parse("2026-12-14T13:05:00Z")!
 
 func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
@@ -27,9 +27,10 @@ struct Harness {
     var engine = ActivityEngine()
     var running: TimeEntry?
     var history: [TimeEntry] = []
+    var folders = [hybird]
 
     var context: ActivityEngine.Context {
-        .init(running: running, attribution: Attribution(folders: [hybird]), history: history, day: paris)
+        .init(running: running, attribution: Attribution(folders: folders), history: history, day: paris)
     }
 
     mutating func feed(_ event: ActivityEvent) -> [Proposal] { engine.ingest(event, context: context, now: event.end) }
@@ -41,7 +42,7 @@ struct Harness {
         var harness = Harness()
         #expect(harness.feed(focus(0, 3)).isEmpty)
         #expect(
-            harness.feed(edit(4)) == [.start(StartProposal(projectId: ellie, since: at(4), folder: "hybird"))])
+            harness.feed(edit(4)) == [.start(StartProposal(target: .project(ellie), since: at(4), folder: "hybird"))])
         #expect(harness.feed(edit(6)).isEmpty)
         // Back after lunch: a new span, a new proposal.
         #expect(harness.feed(edit(80)).count == 1)
@@ -51,7 +52,7 @@ struct Harness {
         var harness = Harness()
         #expect(harness.feed(focus(0, 1, title: "app.ts — hybird")).isEmpty)
         let proposals = harness.feed(focus(1, 2.5, title: "routes.ts — hybird"))
-        #expect(proposals == [.start(StartProposal(projectId: ellie, since: at(0), folder: nil))])
+        #expect(proposals == [.start(StartProposal(target: .project(ellie), since: at(0), folder: nil))])
     }
 
     @Test func notNowHoldsTheProjectBackAcrossSpans() {
@@ -73,7 +74,7 @@ struct Harness {
                 reminders.append(proposal)
             }
         }
-        #expect(reminders == [StartProposal(projectId: nil, since: at(0), folder: nil)])
+        #expect(reminders == [StartProposal(target: nil, since: at(0), folder: nil)])
     }
 
     @Test func aRunningTimerProposesNothingAndAStopHoldsItsProjectBack() {
@@ -81,9 +82,22 @@ struct Harness {
         harness.running = TimeEntry(projectId: ellie, startedAt: at(-30))
         #expect(harness.feed(edit(0)).isEmpty)
         harness.running = nil
-        harness.engine.timerStopped(projectId: ellie, at: at(1))
+        harness.engine.timerStopped(projectId: ellie, clientId: nil, at: at(1))
         #expect(harness.feed(edit(2)).isEmpty)
         #expect(harness.feed(edit(40)).count == 1)
+    }
+
+    @Test func activityInAFolderLinkedToAClientProposesThatClientAndAStopHoldsItBack() {
+        let client = UUID()
+        let folder = WorkFolder(path: "/Users/me/Code/hybird-client", target: .client(client))
+        var harness = Harness()
+        harness.folders = [folder]
+        let proposals = harness.feed(edit(0, in: folder))
+        #expect(proposals == [.start(StartProposal(target: .client(client), since: at(0), folder: "hybird-client"))])
+        // A timer on one of its projects stopped: the client's activity waits too.
+        harness.engine.timerStopped(projectId: ellie, clientId: client, at: at(30))
+        #expect(harness.feed(edit(45, in: folder)).isEmpty)
+        #expect(harness.feed(edit(80, in: folder)).count == 1)
     }
 
     @Test func timeAwayWhileTheTimerRunsIsAskedAboutPastTheThreshold() {

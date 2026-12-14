@@ -43,8 +43,10 @@ public struct ConnectorEvent: Decodable, Sendable, Hashable, Identifiable {
     public var title: String
     public var hints: Hints
     public var projectId: UUID?
+    /// The client, when the server attributes the event to a client (with or without a project).
+    public var clientId: UUID?
 
-    enum CodingKeys: String, CodingKey { case id, provider, at, endAt, title, hints, projectId }
+    enum CodingKeys: String, CodingKey { case id, provider, at, endAt, title, hints, projectId, clientId }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -56,6 +58,7 @@ public struct ConnectorEvent: Decodable, Sendable, Hashable, Identifiable {
         hints = try c.decodeIfPresent(Hints.self, forKey: .hints) ?? Hints()
         // A project id the Mac can't read is no project, not a broken answer.
         projectId = (try? c.decodeIfPresent(String.self, forKey: .projectId)).flatMap { $0.flatMap(UUID.init) }
+        clientId = (try? c.decodeIfPresent(String.self, forKey: .clientId)).flatMap { $0.flatMap(UUID.init) }
     }
 }
 

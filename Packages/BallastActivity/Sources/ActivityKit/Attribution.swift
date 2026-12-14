@@ -1,16 +1,73 @@
 import Foundation
 
-/// A folder the user works in, watched for changes and maybe linked to a project ("~/Code/hybird" → Hybird ·
-/// Ellie).
+/// What a folder or a rule links work to: a whole client ("Hybird"), or one of its projects ("Hybird · Ellie").
+public enum Target: Codable, Sendable, Hashable {
+    case client(UUID)
+    case project(UUID)
+
+    /// The project, for a project target.
+    public var projectId: UUID? {
+        if case .project(let id) = self { id } else { nil }
+    }
+
+    /// The client, for a client target.
+    public var clientId: UUID? {
+        if case .client(let id) = self { id } else { nil }
+    }
+
+    private enum CodingKeys: String, CodingKey { case client, project }
+
+    /// Stored as `{"project": id}` or `{"client": id}`.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let id = try c.decodeIfPresent(UUID.self, forKey: .project) {
+            self = .project(id)
+        } else {
+            self = .client(try c.decode(UUID.self, forKey: .client))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .client(let id): try c.encode(id, forKey: .client)
+        case .project(let id): try c.encode(id, forKey: .project)
+        }
+    }
+}
+
+/// The key earlier versions stored a project under, read as a project target so nothing is lost.
+private enum LegacyKeys: String, CodingKey { case projectId }
+
+/// A folder the user works in, watched for changes and maybe linked to a client or a project ("~/Code/hybird" →
+/// Hybird).
 public struct WorkFolder: Codable, Sendable, Hashable, Identifiable {
     public var path: String
-    public var projectId: UUID?
+    public var target: Target?
     public var id: String { path }
     public var name: String { URL(fileURLWithPath: path).lastPathComponent }
 
-    public init(path: String, projectId: UUID? = nil) {
+    public init(path: String, target: Target? = nil) {
         self.path = path
-        self.projectId = projectId
+        self.target = target
+    }
+
+    private enum CodingKeys: String, CodingKey { case path, target }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        path = try c.decode(String.self, forKey: .path)
+        target =
+            try c.decodeIfPresent(Target.self, forKey: .target)
+            ?? decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(UUID.self, forKey: .projectId).map {
+                .project($0)
+            }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(path, forKey: .path)
+        try c.encodeIfPresent(target, forKey: .target)
     }
 
     /// Folders whose changes are tools at work, not the user: version control internals, dependencies, builds.
@@ -34,11 +91,13 @@ public struct WorkFolder: Codable, Sendable, Hashable, Identifiable {
 }
 
 extension [WorkFolder] {
-    /// The folder `path` is in, if any.
-    public func folder(containing path: String) -> WorkFolder? { first { $0.contains(path) } }
+    /// The innermost folder `path` is in, if any: "~/Code/hybird/ellie" before "~/Code/hybird".
+    public func folder(containing path: String) -> WorkFolder? {
+        filter { $0.contains(path) }.max { $0.root.count < $1.root.count }
+    }
 }
 
-/// "When the app, the website or the window title is …, it's this project."
+/// "When the app, the website or the window title is …, it's this client, or this project."
 public struct AttributionRule: Codable, Sendable, Hashable, Identifiable {
     public enum Match: String, Codable, Sendable {
         /// A bundle identifier ("com.figma.Desktop").
@@ -52,13 +111,27 @@ public struct AttributionRule: Codable, Sendable, Hashable, Identifiable {
     public var id: UUID
     public var match: Match
     public var pattern: String
-    public var projectId: UUID
+    public var target: Target
 
-    public init(id: UUID = UUID(), match: Match, pattern: String, projectId: UUID) {
+    public init(id: UUID = UUID(), match: Match, pattern: String, target: Target) {
         self.id = id
         self.match = match
         self.pattern = pattern
-        self.projectId = projectId
+        self.target = target
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, match, pattern, target }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        match = try c.decode(Match.self, forKey: .match)
+        pattern = try c.decode(String.self, forKey: .pattern)
+        if let target = try c.decodeIfPresent(Target.self, forKey: .target) {
+            self.target = target
+        } else {
+            target = .project(try decoder.container(keyedBy: LegacyKeys.self).decode(UUID.self, forKey: .projectId))
+        }
     }
 
     func matches(_ event: ActivityEvent) -> Bool {
@@ -72,7 +145,12 @@ public struct AttributionRule: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Which project an event belongs to, from the work folders and the rules.
+/// Which client or project an event belongs to, from the work folders and the rules.
+///
+/// The most specific match wins, whatever it targets: a file in a folder nested in another linked folder belongs to
+/// the inner one, so "~/Code/hybird" → Hybird and "~/Code/hybird/ellie" → Hybird · Ellie give a file in `ellie` to
+/// the project and every other file to the client. A project target is never preferred over a client target
+/// otherwise; among rules, the first that matches wins.
 public struct Attribution: Sendable, Equatable {
     public var folders: [WorkFolder]
     public var rules: [AttributionRule]
@@ -82,23 +160,23 @@ public struct Attribution: Sendable, Equatable {
         self.rules = rules
     }
 
-    /// In order: a file inside a linked folder, a repository named like a linked folder, a rule, then a linked
-    /// folder's name in a window title ("Package.swift — hybird-api").
-    public func project(for event: ActivityEvent) -> UUID? {
-        let linked = folders.filter { $0.projectId != nil }
-        if let path = event.path, let folder = linked.folder(containing: path) { return folder.projectId }
-        if let repository = event.hints.repository, let id = project(forRepository: repository) { return id }
-        if let rule = rules.first(where: { $0.matches(event) }) { return rule.projectId }
+    /// In order: a file inside a linked folder (the innermost), a repository named like a linked folder, a rule,
+    /// then a linked folder's name in a window title ("Package.swift — hybird-api").
+    public func target(for event: ActivityEvent) -> Target? {
+        let linked = folders.filter { $0.target != nil }
+        if let path = event.path, let folder = linked.folder(containing: path) { return folder.target }
+        if let repository = event.hints.repository, let target = target(forRepository: repository) { return target }
+        if let rule = rules.first(where: { $0.matches(event) }) { return rule.target }
         if event.kind == .focus, let title = event.title {
-            return linked.first { $0.name.count >= 4 && Self.title(title, names: $0.name) }?.projectId
+            return linked.first { $0.name.count >= 4 && Self.title(title, names: $0.name) }?.target
         }
         return nil
     }
 
     /// The linked folder named like `repository` ("ballast-macos", or "mathis/ballast-macos" from a server).
-    public func project(forRepository repository: String) -> UUID? {
+    public func target(forRepository repository: String) -> Target? {
         let name = HintReader.repositoryName(repository)
-        return folders.first { $0.projectId != nil && $0.name.lowercased() == name }?.projectId
+        return folders.first { $0.target != nil && $0.name.lowercased() == name }?.target
     }
 
     /// The work folder an event happened in, linked or not.
