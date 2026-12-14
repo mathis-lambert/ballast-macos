@@ -1,35 +1,52 @@
 #!/usr/bin/env bash
 # Release pipeline, after Timeit's: Developer ID signing with the hardened runtime, notarisation and stapling of the
-# app and the disk image, then a Sparkle-signed archive for the appcast. Runs in CI with the secrets below.
+# app and the disk image, then a Sparkle-signed update archive and its appcast entry. Runs in CI (release.yml) with
+# the secrets listed in docs/RELEASING.md.
+#
+# The version comes from RELEASE_TAG, the build number from BUILD_NUMBER (the release workflow's run number, which
+# only grows, whatever the channel). Sparkle compares build numbers.
+#   vX.Y.Z            stable   X.Y.Z
+#   vX.Y.Z-beta[.N]   beta     X.Y.Z-beta[.N]
+#   nightly           nightly  <MARKETING_VERSION of the project>-nightly.<BUILD_NUMBER>
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 : "${RELEASE_TAG:?}" "${BUILD_NUMBER:?}" "${APPLE_TEAM_ID:?}" "${APPLE_API_KEY_PATH:?}"
 : "${APPLE_API_KEY_ID:?}" "${APPLE_API_ISSUER_ID:?}" "${SPARKLE_PUBLIC_ED_KEY:?}"
 : "${SPARKLE_PRIVATE_KEY_FILE:?}" "${SIGNING_KEYCHAIN:?}" "${BALLAST_FEED_URL:?}"
-[[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
-VERSION=$(xcodebuild -project Ballast.xcodeproj -target Ballast -showBuildSettings 2>/dev/null | awk '/ MARKETING_VERSION =/ {print $3}')
-if [[ "$RELEASE_TAG" == "v$VERSION" ]]; then
+[[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo 'BUILD_NUMBER must be a positive integer.' >&2; exit 1; }
+SEMVER='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+if [[ "$RELEASE_TAG" =~ ^v${SEMVER}$ ]]; then
   CHANNEL=stable
-elif [[ "$RELEASE_TAG" == "v$VERSION-beta."* && "${RELEASE_TAG##*-beta.}" =~ ^[1-9][0-9]*$ ]]; then
+  VERSION="${RELEASE_TAG#v}"
+elif [[ "$RELEASE_TAG" =~ ^v${SEMVER}-beta(\.[1-9][0-9]*)?$ ]]; then
   CHANNEL=beta
-elif [[ "$RELEASE_TAG" == "nightly-$(git rev-parse HEAD)" ]]; then
+  VERSION="${RELEASE_TAG#v}"
+elif [[ "$RELEASE_TAG" == nightly ]]; then
   CHANNEL=nightly
+  BASE=$(xcodebuild -project Ballast.xcodeproj -target Ballast -showBuildSettings 2>/dev/null |
+    awk '/ MARKETING_VERSION =/ {print $3}')
+  [[ "$BASE" =~ ^${SEMVER}$ ]] || { echo "Unexpected MARKETING_VERSION: $BASE" >&2; exit 1; }
+  VERSION="$BASE-nightly.$BUILD_NUMBER"
 else
-  echo 'Tag must match the app version, or identify this nightly commit.' >&2
+  echo 'RELEASE_TAG must be vX.Y.Z, vX.Y.Z-beta[.N] or nightly.' >&2
   exit 1
 fi
-OUT="$ROOT/artifacts/distribution/$RELEASE_TAG"
+NAME="Ballast-$VERSION"
+OUT="$ROOT/artifacts/distribution/$VERSION"
 [[ ! -e "$OUT" ]] || { echo 'Output directory already exists.' >&2; exit 1; }
 mkdir -p "$OUT"
-bash scripts/build.sh release > /dev/null
+bash scripts/build.sh release MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" > /dev/null
 APP="$ROOT/artifacts/Ballast.app"
 PLIST="$APP/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set CFBundleVersion $BUILD_NUMBER" "$PLIST"
+[[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PLIST")" == "$VERSION" ]]
+[[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$PLIST")" == "$BUILD_NUMBER" ]]
+[[ "$(/usr/libexec/PlistBuddy -c 'Print SUFeedURL' "$PLIST")" == "$BALLAST_FEED_URL" ]]
 /usr/libexec/PlistBuddy -c "Set BallastReleaseChannel $CHANNEL" "$PLIST"
 /usr/libexec/PlistBuddy -c 'Set BallastUpdatesEnabled true' "$PLIST"
 /usr/libexec/PlistBuddy -c "Add SUPublicEDKey string $SPARKLE_PUBLIC_ED_KEY" "$PLIST"
-IDENTITY=$(security find-identity -v -p codesigning "$SIGNING_KEYCHAIN" | sed -nE "s/.*([A-F0-9]{40}).*Developer ID Application:.*\($APPLE_TEAM_ID\).*/\1/p")
+IDENTITY=$(security find-identity -v -p codesigning "$SIGNING_KEYCHAIN" |
+  sed -nE "s/.*([A-F0-9]{40}).*Developer ID Application:.*\($APPLE_TEAM_ID\).*/\1/p")
 [[ "$IDENTITY" =~ ^[A-F0-9]{40}$ ]] || { echo 'Expected one Developer ID Application identity for the configured team.' >&2; exit 1; }
 sign() { codesign --force --sign "$IDENTITY" --keychain "$SIGNING_KEYCHAIN" --options runtime --timestamp "$@"; }
 FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
@@ -63,7 +80,6 @@ xcrun stapler staple "$APP"
 xcrun stapler validate "$APP"
 syspolicy_check distribution "$APP"
 rm "$OUT/submission.zip"
-NAME="Ballast-$RELEASE_TAG"
 ditto -c -k --keepParent "$APP" "$OUT/$NAME.zip"
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
@@ -76,11 +92,15 @@ xcrun stapler staple "$OUT/$NAME.dmg"
 xcrun stapler validate "$OUT/$NAME.dmg"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$OUT/$NAME.dmg"
 ditto -c -k --keepParent "$OUT/Ballast.app.dSYM" "$OUT/$NAME.dSYM.zip"
-# The Sparkle signature of the update archive, for the appcast entry.
+# The appcast entry of the update archive: release.yml rebuilds the whole feed from these files and signs it.
 SIGN_UPDATE="$ROOT/build/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update"
-"$SIGN_UPDATE" --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "$OUT/$NAME.zip" > "$OUT/$NAME.zip.sparkle"
+SIGNATURE=$("$SIGN_UPDATE" --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" -p "$OUT/$NAME.zip")
+python3 scripts/appcast.py entry --output "$OUT/$NAME.appcast.json" --channel "$CHANNEL" \
+  --version "$BUILD_NUMBER" --short-version "$VERSION" \
+  --minimum-system-version "$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$PLIST")" \
+  --archive "$OUT/$NAME.zip" --ed-signature "$SIGNATURE" --commit "$(git rev-parse HEAD)"
 (cd "$OUT" && shasum -a 256 "$NAME.zip" "$NAME.dmg" "$NAME.dSYM.zip" > SHA256SUMS)
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
-  { echo "output=$OUT"; echo "channel=$CHANNEL"; } >> "$GITHUB_OUTPUT"
+  { echo "output=$OUT"; echo "channel=$CHANNEL"; echo "version=$VERSION"; echo "name=$NAME"; } >> "$GITHUB_OUTPUT"
 fi
 printf '%s\n' "$OUT"

@@ -7,12 +7,18 @@ artifacts/
 *.xcuserstate
 xcuserdata/
 Packages/BallastCore/Package.resolved
+__pycache__/
 
 # Secrets and local settings
 .env
 .env.*
 *.p8
 *.p12
+*.cer
+*.csr
+*.key
+*.pem
+sparkle-private-key*
 .claude/settings.local.json
 
 # Editors and OS
