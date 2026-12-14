@@ -86,8 +86,12 @@ public actor BallastAPI {
 
     // MARK: Plumbing
 
-    private func get<T: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> T {
-        let data = try await send("GET", path, query: query)
+    func get<T: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> T {
+        try Self.unwrap(T.self, from: try await send("GET", path, query: query))
+    }
+
+    /// The `data` of Ballast's `{ "data": … }` envelope.
+    static func unwrap<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
         do {
             return try JSONDecoder.ballast.decode(Envelope<T>.self, from: data).data
         } catch {
@@ -95,7 +99,7 @@ public actor BallastAPI {
         }
     }
 
-    private func send(
+    func send(
         _ method: String, _ path: String, query: [String: String] = [:], body: Data? = nil,
         headers: [String: String] = [:]
     ) async throws -> Data {
