@@ -1,0 +1,78 @@
+import Foundation
+import UserNotifications
+
+/// Delivers suggestions as notifications while the panel and the palette are closed, with their actions on
+/// the notification itself.
+@MainActor
+final class Notifier: NSObject, UNUserNotificationCenterDelegate {
+    enum Category: String {
+        /// Start a timer from when the activity began, or not now.
+        case start
+        /// A proposed description for the session that just stopped.
+        case describe
+    }
+
+    enum Action: String {
+        case primary, dismiss
+        /// The notification itself was clicked.
+        case open
+    }
+
+    /// A notification answered: its identifier and the action taken.
+    var answered: (String, Action) -> Void = { _, _ in }
+    private let center = UNUserNotificationCenter.current()
+
+    override init() {
+        super.init()
+        center.delegate = self
+        center.setNotificationCategories([
+            UNNotificationCategory(
+                identifier: Category.start.rawValue,
+                actions: [
+                    UNNotificationAction(identifier: Action.primary.rawValue, title: String(localized: "Start")),
+                    UNNotificationAction(identifier: Action.dismiss.rawValue, title: String(localized: "Not now")),
+                ], intentIdentifiers: []),
+            UNNotificationCategory(
+                identifier: Category.describe.rawValue,
+                actions: [
+                    UNNotificationAction(identifier: Action.primary.rawValue, title: String(localized: "Accept")),
+                    UNNotificationAction(identifier: Action.dismiss.rawValue, title: String(localized: "Skip")),
+                ], intentIdentifiers: []),
+        ])
+    }
+
+    /// Posts or replaces the notification `id`; asks for permission the first time.
+    func post(_ id: String, _ category: Category, title: String, body: String) {
+        Task {
+            let settings = await center.notificationSettings()
+            if settings.authorizationStatus == .notDetermined {
+                _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.categoryIdentifier = category.rawValue
+            content.interruptionLevel = .active
+            try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+        }
+    }
+
+    func remove(_ id: String) {
+        center.removeDeliveredNotifications(withIdentifiers: [id])
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        let id = response.notification.request.identifier
+        let action = Action(rawValue: response.actionIdentifier) ?? .open
+        await MainActor.run { answered(id, action) }
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .list]
+    }
+}

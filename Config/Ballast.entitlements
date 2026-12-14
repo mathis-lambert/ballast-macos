@@ -2,7 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Hardened runtime (Developer ID): the calendar source needs this to reach EventKit. -->
+  <!-- Hardened runtime (Developer ID), no App Sandbox: the calendar source needs this to reach EventKit. -->
   <key>com.apple.security.personal-information.calendars</key><true/>
+  <!-- The browser source asks Safari, Chrome, Arc, Brave and Edge for their front tab (Apple Events). -->
+  <key>com.apple.security.automation.apple-events</key><true/>
 </dict>
 </plist>

@@ -37,14 +37,14 @@ final class Hotkeys {
     @ObservationIgnored private let live: Bool
     @ObservationIgnored private var registered = Set<UUID>()
 
-    init(model: AppModel, defaults: UserDefaults = .standard, live: Bool = true) {
+    init(model: AppModel, activity: ActivityCenter, defaults: UserDefaults = .standard, live: Bool = true) {
         self.model = model
         self.defaults = defaults
         self.live = live
         projects = (defaults.stringArray(forKey: "projectHotkeys") ?? []).compactMap(UUID.init)
         guard live else { return }
         // KeyboardShortcuts keeps every handler it is given: register each name once.
-        KeyboardShortcuts.onKeyUp(for: .palette) { PaletteWindow.shared.toggle(model: model) }
+        KeyboardShortcuts.onKeyUp(for: .palette) { PaletteWindow.shared.toggle(model: model, activity: activity) }
         KeyboardShortcuts.onKeyUp(for: .toggleTimer) { model.toggleTimer(announce: true) }
         KeyboardShortcuts.onKeyUp(for: .newSession) { model.newSession() }
         KeyboardShortcuts.onKeyUp(for: .resumeLast) {

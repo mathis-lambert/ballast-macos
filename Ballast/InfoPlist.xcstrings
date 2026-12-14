@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "NSAppleEventsUsageDescription": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ballast lit l’adresse et le titre de l’onglet au premier plan pour proposer des minuteurs et décrire vos sessions. Ils restent sur ce Mac ; les fenêtres privées sont ignorées."
+          }
+        }
+      }
+    },
     "NSCalendarsFullAccessUsageDescription": {
       "localizations": {
         "fr": {

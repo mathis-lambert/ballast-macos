@@ -10,6 +10,7 @@
 		BA11A5000000000000000001 /* BallastCore in Frameworks */ = {isa = PBXBuildFile; productRef = BA11A5000000000000000002 /* BallastCore */; };
 		BA11A5000000000000000003 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = BA11A5000000000000000004 /* KeyboardShortcuts */; };
 		BA11A5000000000000000005 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = BA11A5000000000000000006 /* Sparkle */; };
+		BA11A500000000000000001C /* BallastActivity in Frameworks */ = {isa = PBXBuildFile; productRef = BA11A500000000000000001D /* BallastActivity */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +31,7 @@
 				BA11A5000000000000000001 /* BallastCore in Frameworks */,
 				BA11A5000000000000000003 /* KeyboardShortcuts in Frameworks */,
 				BA11A5000000000000000005 /* Sparkle in Frameworks */,
+				BA11A500000000000000001C /* BallastActivity in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -85,6 +87,7 @@
 				BA11A5000000000000000002 /* BallastCore */,
 				BA11A5000000000000000004 /* KeyboardShortcuts */,
 				BA11A5000000000000000006 /* Sparkle */,
+				BA11A500000000000000001D /* BallastActivity */,
 			);
 			productName = Ballast;
 			productReference = BA11A5000000000000000007 /* Ballast.app */;
@@ -119,6 +122,7 @@
 				BA11A5000000000000000015 /* XCLocalSwiftPackageReference "Packages/BallastCore" */,
 				BA11A5000000000000000016 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
 				BA11A5000000000000000017 /* XCRemoteSwiftPackageReference "Sparkle" */,
+				BA11A500000000000000001E /* XCLocalSwiftPackageReference "Packages/BallastActivity" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = BA11A500000000000000000E /* Products */;
@@ -273,6 +277,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BallastCore;
 		};
+		BA11A500000000000000001E /* XCLocalSwiftPackageReference "Packages/BallastActivity" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/BallastActivity;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -298,6 +306,10 @@
 		BA11A5000000000000000002 /* BallastCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = BallastCore;
+		};
+		BA11A500000000000000001D /* BallastActivity */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BallastActivity;
 		};
 		BA11A5000000000000000004 /* KeyboardShortcuts */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -15,16 +15,16 @@ final class PaletteWindow {
 
     var isVisible: Bool { panel?.isVisible == true }
 
-    func toggle(model: AppModel) {
-        if isVisible { close() } else { show(model: model) }
+    func toggle(model: AppModel, activity: ActivityCenter) {
+        if isVisible { close() } else { show(model: model, activity: activity) }
     }
 
     /// Opens on the list, or straight on the session form.
-    func show(model: AppModel, editor: EntryEditorRequest? = nil) {
+    func show(model: AppModel, activity: ActivityCenter, editor: EntryEditorRequest? = nil) {
         if isVisible, editor == nil { return }
         let panel = panel ?? make()
         self.panel = panel
-        let controller = PaletteController(model: model, editor: editor)
+        let controller = PaletteController(model: model, activity: activity, editor: editor)
         controller.close = { [weak self] in self?.close() }
         self.controller = controller
         let host = NSHostingView(rootView: Self.content(controller))

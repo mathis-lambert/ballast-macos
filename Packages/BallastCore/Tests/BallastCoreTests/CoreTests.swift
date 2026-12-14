@@ -94,34 +94,3 @@ private func at(_ string: String) -> Date { ISO8601.parse(string)! }
         #expect(items.first { $0.name == "redirect_uri" }?.value == "ballast://oauth/callback")
     }
 }
-
-@Suite struct DetectTests {
-    @Test func uncoveredTimeLeavesOutSessions() {
-        let start = at("2026-12-11T09:00:00Z")
-        let entry = TimeEntry(
-            projectId: UUID(), startedAt: start.addingTimeInterval(1800), endedAt: start.addingTimeInterval(3600))
-        let gaps = Detect.uncovered(DateInterval(start: start, duration: 7200), by: [entry])
-        #expect(
-            gaps == [
-                DateInterval(start: start, duration: 1800),
-                DateInterval(start: start.addingTimeInterval(3600), duration: 3600),
-            ])
-    }
-
-    @Test func commitsCloseTogetherAreOneSession() {
-        let t = at("2026-12-11T09:00:00Z")
-        let commits = [0, 40, 70, 300].map {
-            Detect.Commit(hash: "\($0)", date: t.addingTimeInterval(Double($0) * 60), subject: "c")
-        }
-        let sessions = Detect.sessions(from: commits)
-        #expect(sessions.count == 2)
-        #expect(
-            sessions[0].interval == DateInterval(start: t.addingTimeInterval(-1800), end: t.addingTimeInterval(4200)))
-    }
-
-    @Test func aTimerAcrossTheNightIsUnusual() {
-        let running = TimeEntry(projectId: UUID(), startedAt: at("2026-12-10T17:00:00Z"))
-        #expect(Detect.isUnusuallyLong(running, history: [], day: paris, now: at("2026-12-11T08:00:00Z")))
-        #expect(!Detect.isUnusuallyLong(running, history: [], day: paris, now: at("2026-12-10T18:00:00Z")))
-    }
-}

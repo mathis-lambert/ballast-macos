@@ -14,11 +14,12 @@ struct SettingsView: View {
         TabView {
             Tab("General", systemImage: "gearshape") { AccountSettings(model: model) }
             Tab("Shortcuts", systemImage: "keyboard") { ShortcutSettings(model: model, hotkeys: hotkeys) }
-            Tab("Suggestions", systemImage: "sparkles") { ActivitySettings(model: model, activity: activity) }
+            Tab("Activity", systemImage: "waveform.path.ecg") { ActivitySettings(model: model, activity: activity) }
+            Tab("Suggestions", systemImage: "sparkles") { SuggestionSettings(model: model, activity: activity) }
             Tab("Updates", systemImage: "arrow.triangle.2.circlepath") { UpdateSettings(updater: updater) }
         }
-        .frame(width: 540)
-        .frame(minHeight: 380)
+        .frame(width: 560)
+        .frame(minHeight: 420)
     }
 }
 
@@ -153,111 +154,6 @@ struct ShortcutSettings: View {
             HStack(spacing: 4) { ForEach(keys, id: \.self) { KeyCap($0) } }
         } label: {
             Text(action)
-        }
-    }
-}
-
-private struct ActivitySettings: View {
-    let model: AppModel
-    @Bindable var activity: ActivityCenter
-
-    var body: some View {
-        Form {
-            Section {
-                toggle(
-                    .idle, String(localized: "Idle while the timer runs"),
-                    String(
-                        localized: "No input for a while, the screen locked or the Mac asleep: keep, remove or stop."))
-                if activity.isOn(.idle) {
-                    Stepper("After \(activity.idleMinutes) minutes", value: $activity.idleMinutes, in: 2...60)
-                }
-                toggle(
-                    .longTimer, String(localized: "Timers that run unusually long"),
-                    String(localized: "Across the night, or more than twice your usual session."))
-                toggle(
-                    .calendar, String(localized: "Calendar events"),
-                    String(
-                        localized: "Events of the last 7 days with no session at their time. Reads times and titles."))
-                if activity.isOn(.calendar) && activity.calendarAccess != .fullAccess {
-                    Text("Allow Ballast in System Settings › Privacy & Security › Calendars.").font(.subheadline)
-                        .foregroundStyle(Theme.warning)
-                }
-                toggle(
-                    .commits, String(localized: "Commits"),
-                    String(
-                        localized: "Your commits in the folders below, grouped into sessions. Reads times and subjects."
-                    ))
-            } header: {
-                Text("Sources")
-            } footer: {
-                Text(
-                    "Everything is read and kept on this Mac. Only a suggestion you accept becomes a session in Ballast. Never screenshots, keystrokes, window titles or browsing history."
-                )
-                .foregroundStyle(.secondary)
-            }
-
-            if activity.isOn(.commits) {
-                Section("Repositories") {
-                    ForEach(activity.repositories) { repository in
-                        HStack {
-                            Text(repository.name).help(repository.path)
-                            Spacer()
-                            Picker(
-                                "Project",
-                                selection: Binding(
-                                    get: { repository.projectId }, set: { activity.link(repository, to: $0) })
-                            ) {
-                                Text("None").tag(UUID?.none)
-                                ForEach(model.activeProjects) { Text(model.label($0.id)).tag(Optional($0.id)) }
-                            }
-                            .labelsHidden().frame(width: 220)
-                            Button("Remove", systemImage: "minus.circle") { activity.remove(repository) }.labelStyle(
-                                .iconOnly
-                            ).buttonStyle(.borderless)
-                        }
-                    }
-                    Button("Add a repository…", action: chooseRepository)
-                }
-            }
-
-            Section {
-                if activity.observations.isEmpty {
-                    Text("Nothing observed.").foregroundStyle(.secondary)
-                }
-                ForEach(activity.observations.prefix(30)) { line in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(line.at.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
-                            .monospacedDigit()
-                        Text(line.summary)
-                    }
-                    .font(.subheadline)
-                }
-                Button("Clear what was observed", role: .destructive) { activity.clear() }
-                    .disabled(activity.observations.isEmpty && model.suggestions.isEmpty)
-            } header: {
-                Text("What was observed")
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private func toggle(_ source: ActivitySource, _ title: String, _ detail: String) -> some View {
-        Toggle(isOn: Binding(get: { activity.isOn(source) }, set: { activity.set(source, $0) })) {
-            Text(title)
-            Text(detail)
-        }
-    }
-
-    private func chooseRepository() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = true
-        panel.prompt = String(localized: "Add")
-        if panel.runModal() == .OK {
-            for url in panel.urls where FileManager.default.fileExists(atPath: url.appending(path: ".git").path) {
-                activity.addRepository(url)
-            }
         }
     }
 }

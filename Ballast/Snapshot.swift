@@ -1,4 +1,6 @@
 #if DEBUG
+    import ActivityKit
+    import ActivityStore
     import AppKit
     import BallastCore
     import SwiftUI
@@ -19,28 +21,28 @@
                     // Shortcut settings over throwaway defaults: nothing reaches this Mac's preferences.
                     let suite = "fr.mathislambert.Ballast.snapshot"
                     let defaults = UserDefaults(suiteName: suite)!
-                    let hotkeys = Hotkeys(model: model, defaults: defaults, live: false)
+                    let hotkeys = Hotkeys(model: model, activity: activity, defaults: defaults, live: false)
                     if let first = model.recentProjects.first { hotkeys.add(first) }
                     defer { defaults.removePersistentDomain(forName: suite) }
                     for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                         render(
                             MenuBarPanel(model: model, activity: activity), appearance: appearance,
                             to: "\(dir)/panel-\(name).png")
-                        let list = PaletteController(model: model)
+                        let list = PaletteController(model: model, activity: activity)
                         render(PaletteWindow.content(list), appearance: appearance, to: "\(dir)/palette-\(name).png")
-                        let typed = PaletteController(model: model)
+                        let typed = PaletteController(model: model, activity: activity)
                         typed.query = "1h30 review Acme"
                         render(
                             PaletteWindow.content(typed), appearance: appearance,
                             to: "\(dir)/palette-typed-\(name).png")
-                        let actions = PaletteController(model: model)
+                        let actions = PaletteController(model: model, activity: activity)
                         actions.highlighted = model.running == nil ? 0 : 1 + model.inboxCount
                         actions.actionsOpen = true
                         render(
                             PaletteWindow.content(actions), appearance: appearance,
                             to: "\(dir)/palette-actions-\(name).png")
                         let editor = PaletteController(
-                            model: model, editor: EntryEditorRequest(entry: model.resumable.first))
+                            model: model, activity: activity, editor: EntryEditorRequest(entry: model.resumable.first))
                         render(
                             PaletteWindow.content(editor), appearance: appearance,
                             to: "\(dir)/palette-editor-\(name).png")
@@ -53,7 +55,7 @@
                         render(
                             ShortcutSettings(model: model, hotkeys: hotkeys),
                             appearance: appearance, to: "\(dir)/settings-\(name).png",
-                            size: NSSize(width: 540, height: 640))
+                            size: NSSize(width: 560, height: 640))
                     }
                     // The idle panel: a copy of the mirror with the timer stopped, so this one stays as it is.
                     if let source = environment["BALLAST_DATABASE"] {
@@ -62,14 +64,30 @@
                             try? FileManager.default.removeItem(atPath: copy + suffix)
                             try? FileManager.default.copyItem(atPath: source + suffix, toPath: copy + suffix)
                         }
-                        if let store = try? LocalStore(path: copy) {
-                            let idle = AppModel(store: store)
+                        if let store = try? LocalStore(path: copy), let activityStore = try? ActivityStore(store) {
+                            let idle = AppModel(store: store, activityStore: activityStore)
                             idle.simulateSignedIn()
+                            let stopped = idle.running
                             idle.stop()
+                            // What the activity proposes once the timer stopped: a description, then a start.
+                            let proposals = ActivityCenter(model: idle, store: activityStore, live: false)
+                            proposals.simulate(stopped: stopped.flatMap { try? store.entry($0.id) })
+                            let palette = PaletteController(model: idle, activity: proposals)
                             for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                                 render(
-                                    MenuBarPanel(model: idle, activity: activity), appearance: appearance,
+                                    MenuBarPanel(model: idle, activity: proposals), appearance: appearance,
                                     to: "\(dir)/panel-idle-\(name).png")
+                                render(
+                                    PaletteWindow.content(palette), appearance: appearance,
+                                    to: "\(dir)/palette-proposals-\(name).png")
+                                render(
+                                    ActivitySettings(model: idle, activity: proposals),
+                                    appearance: appearance, to: "\(dir)/settings-activity-\(name).png",
+                                    size: NSSize(width: 560, height: 1700))
+                                render(
+                                    SuggestionSettings(model: idle, activity: proposals),
+                                    appearance: appearance, to: "\(dir)/settings-suggestions-\(name).png",
+                                    size: NSSize(width: 560, height: 900))
                             }
                         }
                     }
