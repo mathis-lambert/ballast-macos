@@ -1,5 +1,10 @@
 # Ballast for Mac
 
+[![CI](https://github.com/mathis-lambert/ballast-macos/actions/workflows/ci.yml/badge.svg)](https://github.com/mathis-lambert/ballast-macos/actions/workflows/ci.yml)
+[![Release](https://github.com/mathis-lambert/ballast-macos/actions/workflows/release.yml/badge.svg)](https://github.com/mathis-lambert/ballast-macos/actions/workflows/release.yml)
+![macOS 26+](https://img.shields.io/badge/macOS-26%2B-black)
+![Swift 6](https://img.shields.io/badge/Swift-6-F05138)
+
 The macOS companion of [Ballast](../billing), the self-hosted invoicing app for independents. Not a copy of the web
 app: the daily actions, done faster than anywhere else.
 
@@ -48,9 +53,20 @@ Debug builds read a few environment variables, for testing against a local serve
 
 ## Release
 
-Tag-driven, as Timeit was: `vX.Y.Z` (stable), `vX.Y.Z-beta.N` or a nightly. `scripts/distribute.sh` builds a
-universal Release, signs it with Developer ID and the hardened runtime, notarises and staples the app and the disk
-image, and signs the update archive for Sparkle. `.github/workflows/distribution.yml` runs it in CI with the
-`PROD` environment's secrets (same names as Timeit's) and drafts the GitHub release.
+Three update channels through Sparkle, from one signed appcast; each copy picks its own in Settings › Updates
+(Stable by default):
 
-Still to decide before the first release: where the appcast lives (`BALLAST_FEED_URL`), and its publication step.
+| Channel | Published by |
+| --- | --- |
+| Nightly | every merge into `main` (rolling pre-release `nightly`) |
+| Beta | a tag `vX.Y.Z-beta` or `vX.Y.Z-beta.N` |
+| Stable | a tag `vX.Y.Z` |
+
+```sh
+git tag -a v0.2.0 -m "Ballast for Mac 0.2.0" && git push origin v0.2.0
+```
+
+`.github/workflows/release.yml` builds a universal app, signs it with Developer ID, notarises and staples it, publishes
+the DMG and the Sparkle archive in a GitHub release, then rebuilds and signs the appcast. The version comes from the
+tag, the build number from the workflow's run number. The procedure, the one-time setup and every secret to create
+are in [docs/RELEASING.md](docs/RELEASING.md).

@@ -11,6 +11,7 @@ swift format --in-place --recursive Ballast Packages/BallastCore/Sources Package
 swift format lint --recursive Ballast Packages/BallastCore/Sources Packages/BallastCore/Tests
 bash scripts/build.sh                     # xcodebuild → artifacts/Ballast.app
 python3 scripts/check-strings.py          # after a build: UI strings without French
+actionlint && shellcheck scripts/*.sh     # after touching workflows or scripts
 ```
 
 Before finishing: format, lint, core tests, build the app and check the strings. For UI changes, run the app with
@@ -32,6 +33,7 @@ the screen.
   the pieces the panel and the palette share. `Localizable.xcstrings` holds the French;
   `InfoPlist.xcstrings` the privacy prompt's.
 - `Config/`: Info.plist and entitlements (outside the synchronised folder on purpose).
+- Releases: `.github/workflows/release.yml`, `scripts/distribute.sh`, `scripts/appcast.py`; see docs/RELEASING.md.
 
 ## Rules
 
