@@ -119,19 +119,32 @@ final class AppModel {
         [client(ofProject: projectId)?.name, project(projectId)?.name].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// "Hybird" for a whole client, "Hybird · Agent platform" for a project.
+    /// "Hybird" for a whole client, "Hybird · Agent platform" for a project; one no longer known says so.
     func label(_ target: Target?) -> String {
         switch target {
-        case .client(let id): client(id)?.name ?? ""
-        case .project(let id): label(id)
+        case .client(let id): client(id)?.name ?? String(localized: "Unknown client")
+        case .project(let id): project(id) == nil ? String(localized: "Unknown project") : label(id)
         case nil: ""
         }
     }
 
-    /// The project work on a whole client starts: the client's last one tracked, else its first active one.
-    func startingProject(ofClient clientId: UUID) -> UUID? {
-        let projects = activeProjects.filter { $0.clientId == clientId }
-        return recent.lazy.map(\.projectId).first { id in projects.contains { $0.id == id } } ?? projects.first?.id
+    /// A project's client. Projects are never removed from the mirror (archived ones stay), so this misses only
+    /// one not read yet: the store is asked again before giving up.
+    func clientId(ofProject id: UUID) -> UUID? {
+        project(id)?.clientId ?? (try? store.projects())?.first { $0.id == id }?.clientId
+    }
+
+    /// What the activity rules read to turn a client into a project.
+    var catalog: ProjectCatalog { ProjectCatalog(projects: projects, clients: clients, recent: recent) }
+
+    /// The active projects by client, clients and projects by name: the menus that list projects share it.
+    var projectsByClient: [(client: Client, projects: [Project])] {
+        let byClient = Dictionary(grouping: activeProjects, by: \.clientId)
+        return clients.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }.compactMap {
+            client in
+            guard let projects = byClient[client.id] else { return nil }
+            return (client, projects.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
+        }
     }
 
     /// The project a new timer starts on: the chosen one, else the last one tracked.

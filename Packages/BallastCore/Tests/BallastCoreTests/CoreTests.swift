@@ -48,6 +48,24 @@ private func at(_ string: String) -> Date { ISO8601.parse(string)! }
         #expect(entry.interval == DateInterval(start: at("2026-12-11T08:00:00Z"), end: at("2026-12-11T09:30:00Z")))
     }
 
+    @Test func aClientGoesToItsLastTrackedActiveProjectElseItsFirstByName() {
+        var projects = projects + [Project(id: UUID(), clientId: client.id, name: "archive")]
+        let other = Project(id: UUID(), clientId: UUID(), name: "Elsewhere")
+        #expect(QuickEntry.project(ofClient: client.id, projects: projects, recent: []) == projects[2].id)
+        projects[2].archivedAt = .now
+        #expect(QuickEntry.project(ofClient: client.id, projects: projects, recent: []) == projects[0].id)
+        let recent = [
+            TimeEntry(projectId: other.id, startedAt: at("2026-12-11T12:00:00Z")),
+            TimeEntry(projectId: projects[1].id, startedAt: at("2026-12-11T09:00:00Z")),
+            TimeEntry(projectId: projects[0].id, startedAt: at("2026-12-10T09:00:00Z")),
+            TimeEntry(projectId: projects[2].id, startedAt: at("2026-12-11T11:00:00Z")),
+        ]
+        #expect(QuickEntry.project(ofClient: client.id, projects: projects + [other], recent: recent) == projects[1].id)
+        // The typed client name follows the same rule.
+        let entry = QuickEntry.parse("call hybird", projects: projects, clients: [client], recent: recent, day: paris)
+        #expect(entry.projectId == projects[1].id)
+    }
+
     @Test func withoutATimeItStartsATimer() {
         let projects = projects
         let entry = QuickEntry.parse("pipe backfill", projects: projects, clients: [client], day: paris)

@@ -98,24 +98,28 @@ events"); clearing it also deletes the raw events and the pending suggestions.
 
 - **Start**: two minutes of work attributed to a client or a project with no timer running proposes a timer from
   when the work began ("Activity in Hybird since 14:05 — Start from 14:05"). Folders and rules link to a `Target`:
-  a whole client or one project (preferences saved with a `projectId` read as project targets). Attribution, first
-  kind that matches: a path in a linked work folder (the innermost, so `~/Code/hybird` → Hybird and
-  `~/Code/hybird/ellie` → Hybird · Ellie give `ellie`'s files to the project and the rest to the client), a
-  repository named like a linked folder, a user rule (app, site or words in the title; the first rule that
-  matches), a linked folder's name as a word in the window title. A project target is never preferred over a client
-  target otherwise. Evidence counts per target; a client's Start starts the client's last tracked project, else its
-  first active one, else opens the session form on a timer running since then.
+  a whole client or one project, stored flat (`projectId`, or `clientId`) so a build that knows only projects
+  still reads them; a folder or rule that can't be read is dropped alone (`Lossy`), and preferences that can't be
+  read at all are set aside, never replaced. Attribution, first kind that matches: a path in a work folder, through
+  one lookup (`Place`: the innermost folder, and the innermost linked folder around it, so `~/Code/hybird` → Hybird
+  and `~/Code/hybird/ellie` → Hybird · Ellie give `ellie`'s files to the project, the rest to the client, and an
+  unlinked folder inside `hybird` to the client), a repository named like a linked folder, a user rule (app, site
+  or words in the title; the first rule that matches), a linked folder's name as a word in the window title. A
+  project target is never preferred over a client target otherwise. Evidence counts per target, but a client and
+  its projects are one family: a family is proposed once per span, its most specific ready target (a project's
+  proposal may replace its client's, never the reverse). A client's Start starts the client's usual project
+  (`QuickEntry.project(ofClient:)`: its last tracked active project, else its first by name, the rule a typed
+  client name follows too), else opens the session form on a timer running since then.
 - **Untracked**: 45 minutes of work (configurable, or off) without a timer: "Working 45 min without a timer". Its
   Start uses the project with the most evidence, else opens the session form on a timer running since then.
 - **Idle** while a timer runs (time away ≥ 10 minutes, configurable): keep, remove the time away, or stop then.
 - **Long timer** (off by default): across the working-day boundary, or longer than four hours and twice the median.
-- "Not now" holds a target back for two hours; a stopped timer holds its project's and its client's proposals for
-  thirty minutes.
+- "Not now" holds a family back for two hours; a stopped timer holds its project's family for thirty minutes.
 
 `Review` also proposes calendar events (timed, 15 minutes or more, over) and commit runs (less than 90 minutes apart,
 from 30 minutes before the first commit) that no session covers, keyed by what was observed so a dismissed one never
-comes back. Commits attributed to a whole client go to the client's project named in the subject, else its only
-active project, else none. It runs when a meeting or a commit was recorded or a timer stopped (at most every 15 minutes), and at
+comes back. Commits attributed to a whole client go to the client's project named in the subject, else its usual
+project (`ProjectCatalog`, the same answer a Start gives). It runs when a meeting or a commit was recorded or a timer stopped (at most every 15 minutes), and at
 least hourly. The idle and long-timer suggestions come from the engine with their keys; the app only words them. Proposals
 show in the panel and the palette, and as notifications (with Start / Not now) while both are closed.
 

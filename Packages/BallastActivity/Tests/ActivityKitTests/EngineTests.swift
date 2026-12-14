@@ -8,6 +8,14 @@ let paris = WorkingDay(timeZone: TimeZone(identifier: "Europe/Paris")!)
 let ellie = UUID()
 let hybird = WorkFolder(path: "/Users/me/Code/hybird", target: .project(ellie))
 let t0 = ISO8601.parse("2026-12-14T13:05:00Z")!
+let hybirdClient = UUID()
+let pipeline = UUID()
+let catalog = ProjectCatalog(
+    projects: [
+        Project(id: ellie, clientId: hybirdClient, name: "Ellie"),
+        Project(id: pipeline, clientId: hybirdClient, name: "Data pipeline"),
+    ],
+    clients: [Client(id: hybirdClient, legalName: "Hybird Energy", displayName: "Hybird")], recent: [])
 
 func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
 
@@ -30,7 +38,9 @@ struct Harness {
     var folders = [hybird]
 
     var context: ActivityEngine.Context {
-        .init(running: running, attribution: Attribution(folders: folders), history: history, day: paris)
+        .init(
+            running: running, attribution: Attribution(folders: folders), history: history, day: paris,
+            clientOf: { catalog.client(ofProject: $0) })
     }
 
     mutating func feed(_ event: ActivityEvent) -> [Proposal] { engine.ingest(event, context: context, now: event.end) }
@@ -88,16 +98,55 @@ struct Harness {
     }
 
     @Test func activityInAFolderLinkedToAClientProposesThatClientAndAStopHoldsItBack() {
-        let client = UUID()
-        let folder = WorkFolder(path: "/Users/me/Code/hybird-client", target: .client(client))
+        let folder = WorkFolder(path: "/Users/me/Code/hybird-client", target: .client(hybirdClient))
         var harness = Harness()
         harness.folders = [folder]
         let proposals = harness.feed(edit(0, in: folder))
-        #expect(proposals == [.start(StartProposal(target: .client(client), since: at(0), folder: "hybird-client"))])
+        #expect(
+            proposals == [.start(StartProposal(target: .client(hybirdClient), since: at(0), folder: "hybird-client"))])
         // A timer on one of its projects stopped: the client's activity waits too.
-        harness.engine.timerStopped(projectId: ellie, clientId: client, at: at(30))
+        harness.engine.timerStopped(projectId: ellie, clientId: hybirdClient, at: at(30))
         #expect(harness.feed(edit(45, in: folder)).isEmpty)
         #expect(harness.feed(edit(80, in: folder)).count == 1)
+    }
+
+    @Test func aProjectReplacesItsClientsProposalButNeverTheReverse() {
+        let client = WorkFolder(path: "/Users/me/Code/hybird", target: .client(hybirdClient))
+        let project = WorkFolder(path: "/Users/me/Code/hybird/ellie", target: .project(ellie))
+        var harness = Harness()
+        harness.folders = [client, project]
+        #expect(
+            harness.feed(edit(0, in: client)) == [
+                .start(StartProposal(target: .client(hybirdClient), since: at(0), folder: "hybird"))
+            ])
+        #expect(
+            harness.feed(edit(1, in: project)) == [
+                .start(StartProposal(target: .project(ellie), since: at(1), folder: "ellie"))
+            ])
+        #expect(harness.feed(edit(2, in: client)).isEmpty)
+    }
+
+    @Test func notNowHoldsBackTheWholeFamily() {
+        let client = WorkFolder(path: "/Users/me/Code/hybird", target: .client(hybirdClient))
+        let project = WorkFolder(path: "/Users/me/Code/hybird/ellie", target: .project(ellie))
+        var harness = Harness()
+        harness.folders = [client, project]
+        guard case .start(let proposal) = harness.feed(edit(0, in: client)).first else {
+            Issue.record("no proposal")
+            return
+        }
+        harness.engine.holdBack(proposal, untracked: false, now: at(1))
+        #expect(harness.feed(edit(2, in: project)).isEmpty)
+        // And from the project's side: "Not now" on Ellie keeps Hybird quiet.
+        var other = Harness()
+        other.folders = [client, project]
+        guard case .start(let fromProject) = other.feed(edit(0, in: project)).first else {
+            Issue.record("no proposal")
+            return
+        }
+        other.engine.holdBack(fromProject, untracked: false, now: at(1))
+        #expect(other.feed(edit(2, in: client)).isEmpty)
+        #expect(other.feed(edit(150, in: client)).count == 1)
     }
 
     @Test func timeAwayWhileTheTimerRunsIsAskedAboutPastTheThreshold() {

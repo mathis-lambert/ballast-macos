@@ -35,10 +35,11 @@ public final class WindowTitleSource: ActivitySource {
 
     public func start() -> AsyncStream<ActivityEvent> {
         AsyncStream { continuation in
-            emit = { [context] window, interval in
+            let folders = context.folders.innermostFirst
+            emit = { window, interval in
                 // The repository behind a document is read off the main actor.
                 Task {
-                    let folder = window.document.flatMap(context.folders.folder(containing:))
+                    let folder = window.document.flatMap(folders.place(of:))?.folder
                     var hints = Hints()
                     if let document = window.document {
                         hints = await Repositories.shared.hints(forPath: document, folder: folder?.name)

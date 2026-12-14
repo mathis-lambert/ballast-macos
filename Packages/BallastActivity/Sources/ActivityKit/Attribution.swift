@@ -1,49 +1,36 @@
 import Foundation
 
 /// What a folder or a rule links work to: a whole client ("Hybird"), or one of its projects ("Hybird · Ellie").
-public enum Target: Codable, Sendable, Hashable {
+/// Ordered (clients first, then by id) only so ties break the same way every time.
+public enum Target: Sendable, Hashable, Comparable {
     case client(UUID)
     case project(UUID)
 
-    /// The project, for a project target.
-    public var projectId: UUID? {
-        if case .project(let id) = self { id } else { nil }
-    }
-
-    /// The client, for a client target.
-    public var clientId: UUID? {
-        if case .client(let id) = self { id } else { nil }
-    }
-
-    private enum CodingKeys: String, CodingKey { case client, project }
-
-    /// Stored as `{"project": id}` or `{"client": id}`.
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        if let id = try c.decodeIfPresent(UUID.self, forKey: .project) {
-            self = .project(id)
+    /// From how folders and rules store it: `projectId` for a project, else `clientId` for a whole client.
+    init?(projectId: UUID?, clientId: UUID?) {
+        if let projectId {
+            self = .project(projectId)
+        } else if let clientId {
+            self = .client(clientId)
         } else {
-            self = .client(try c.decode(UUID.self, forKey: .client))
+            return nil
         }
     }
 
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
+    var stored: (projectId: UUID?, clientId: UUID?) {
         switch self {
-        case .client(let id): try c.encode(id, forKey: .client)
-        case .project(let id): try c.encode(id, forKey: .project)
+        case .client(let id): (nil, id)
+        case .project(let id): (id, nil)
         }
     }
 }
 
-/// The key earlier versions stored a project under, read as a project target so nothing is lost.
-private enum LegacyKeys: String, CodingKey { case projectId }
-
 /// A folder the user works in, watched for changes and maybe linked to a client or a project ("~/Code/hybird" →
-/// Hybird).
+/// Hybird). Stored flat, `projectId` or `clientId`, so a build that knows only projects still reads its folders.
 public struct WorkFolder: Codable, Sendable, Hashable, Identifiable {
     public var path: String
-    public var target: Target?
+    private var projectId: UUID?
+    private var clientId: UUID?
     public var id: String { path }
     public var name: String { URL(fileURLWithPath: path).lastPathComponent }
 
@@ -52,22 +39,9 @@ public struct WorkFolder: Codable, Sendable, Hashable, Identifiable {
         self.target = target
     }
 
-    private enum CodingKeys: String, CodingKey { case path, target }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        path = try c.decode(String.self, forKey: .path)
-        target =
-            try c.decodeIfPresent(Target.self, forKey: .target)
-            ?? decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(UUID.self, forKey: .projectId).map {
-                .project($0)
-            }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(path, forKey: .path)
-        try c.encodeIfPresent(target, forKey: .target)
+    public var target: Target? {
+        get { Target(projectId: projectId, clientId: clientId) }
+        set { (projectId, clientId) = newValue?.stored ?? (nil, nil) }
     }
 
     /// Folders whose changes are tools at work, not the user: version control internals, dependencies, builds.
@@ -90,14 +64,33 @@ public struct WorkFolder: Codable, Sendable, Hashable, Identifiable {
     public func contains(_ other: String) -> Bool { other == path || other.hasPrefix(root) }
 }
 
+/// Where a path is: the innermost work folder it is in, and what that place is linked to, which is the innermost
+/// linked folder around it (the folder itself, or one it is nested in).
+public struct Place: Sendable, Hashable {
+    public var folder: WorkFolder
+    public var target: Target?
+}
+
 extension [WorkFolder] {
-    /// The innermost folder `path` is in, if any: "~/Code/hybird/ellie" before "~/Code/hybird".
-    public func folder(containing path: String) -> WorkFolder? {
-        filter { $0.contains(path) }.max { $0.root.count < $1.root.count }
+    /// The innermost folder first: "~/Code/hybird/ellie" before "~/Code/hybird".
+    public var innermostFirst: [WorkFolder] { sorted { $0.root.count > $1.root.count } }
+
+    /// Where `path` is, in folders sorted `innermostFirst`: one pass for the folder and its target.
+    public func place(of path: String) -> Place? {
+        var place: Place?
+        for folder in self where folder.contains(path) {
+            if place == nil { place = Place(folder: folder, target: nil) }
+            if let target = folder.target {
+                place?.target = target
+                break
+            }
+        }
+        return place
     }
 }
 
-/// "When the app, the website or the window title is …, it's this client, or this project."
+/// "When the app, the website or the window title is …, it's this client, or this project." Stored flat like a
+/// folder; a rule linked to nothing doesn't decode.
 public struct AttributionRule: Codable, Sendable, Hashable, Identifiable {
     public enum Match: String, Codable, Sendable {
         /// A bundle identifier ("com.figma.Desktop").
@@ -111,27 +104,33 @@ public struct AttributionRule: Codable, Sendable, Hashable, Identifiable {
     public var id: UUID
     public var match: Match
     public var pattern: String
-    public var target: Target
+    private var projectId: UUID?
+    private var clientId: UUID?
 
     public init(id: UUID = UUID(), match: Match, pattern: String, target: Target) {
         self.id = id
         self.match = match
         self.pattern = pattern
-        self.target = target
+        (projectId, clientId) = target.stored
     }
-
-    private enum CodingKeys: String, CodingKey { case id, match, pattern, target }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         match = try c.decode(Match.self, forKey: .match)
         pattern = try c.decode(String.self, forKey: .pattern)
-        if let target = try c.decodeIfPresent(Target.self, forKey: .target) {
-            self.target = target
-        } else {
-            target = .project(try decoder.container(keyedBy: LegacyKeys.self).decode(UUID.self, forKey: .projectId))
+        projectId = try c.decodeIfPresent(UUID.self, forKey: .projectId)
+        clientId = try c.decodeIfPresent(UUID.self, forKey: .clientId)
+        guard projectId != nil || clientId != nil else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .projectId, in: c, debugDescription: "A rule links to nothing")
         }
+    }
+
+    /// Never nil: every way to make a rule sets one.
+    public var target: Target {
+        get { Target(projectId: projectId, clientId: clientId)! }
+        set { (projectId, clientId) = newValue.stored }
     }
 
     func matches(_ event: ActivityEvent) -> Bool {
@@ -149,26 +148,46 @@ public struct AttributionRule: Codable, Sendable, Hashable, Identifiable {
 ///
 /// The most specific match wins, whatever it targets: a file in a folder nested in another linked folder belongs to
 /// the inner one, so "~/Code/hybird" → Hybird and "~/Code/hybird/ellie" → Hybird · Ellie give a file in `ellie` to
-/// the project and every other file to the client. A project target is never preferred over a client target
-/// otherwise; among rules, the first that matches wins.
+/// the project and every other file to the client; an unlinked folder nested in a linked one takes the linked one's
+/// target. A project target is never preferred over a client target otherwise; among rules, the first that matches
+/// wins.
 public struct Attribution: Sendable, Equatable {
-    public var folders: [WorkFolder]
-    public var rules: [AttributionRule]
+    public let folders: [WorkFolder]
+    public let rules: [AttributionRule]
+    /// `folders`, innermost first, for `place(of:)`.
+    private let nested: [WorkFolder]
 
     public init(folders: [WorkFolder] = [], rules: [AttributionRule] = []) {
         self.folders = folders
         self.rules = rules
+        nested = folders.innermostFirst
     }
 
-    /// In order: a file inside a linked folder (the innermost), a repository named like a linked folder, a rule,
-    /// then a linked folder's name in a window title ("Package.swift — hybird-api").
-    public func target(for event: ActivityEvent) -> Target? {
-        let linked = folders.filter { $0.target != nil }
-        if let path = event.path, let folder = linked.folder(containing: path) { return folder.target }
+    /// An event's target and the work folder it happened in.
+    public struct Attributed: Sendable, Equatable {
+        public var target: Target?
+        public var place: Place?
+    }
+
+    /// In order: a file inside a work folder (the innermost linked one around it), a repository named like a linked
+    /// folder, a rule, then a linked folder's name in a window title ("Package.swift — hybird-api").
+    public func attribute(_ event: ActivityEvent) -> Attributed {
+        let place = event.path.flatMap(nested.place(of:))
+        if let target = place?.target { return Attributed(target: target, place: place) }
+        return Attributed(target: target(beyondFolders: event), place: place)
+    }
+
+    public func target(for event: ActivityEvent) -> Target? { attribute(event).target }
+
+    /// Where `path` is (see `Place`).
+    public func place(of path: String) -> Place? { nested.place(of: path) }
+
+    private func target(beyondFolders event: ActivityEvent) -> Target? {
         if let repository = event.hints.repository, let target = target(forRepository: repository) { return target }
         if let rule = rules.first(where: { $0.matches(event) }) { return rule.target }
         if event.kind == .focus, let title = event.title {
-            return linked.first { $0.name.count >= 4 && Self.title(title, names: $0.name) }?.target
+            return folders.first { $0.target != nil && $0.name.count >= 4 && Self.title(title, names: $0.name) }?
+                .target
         }
         return nil
     }
@@ -178,9 +197,6 @@ public struct Attribution: Sendable, Equatable {
         let name = HintReader.repositoryName(repository)
         return folders.first { $0.target != nil && $0.name.lowercased() == name }?.target
     }
-
-    /// The work folder an event happened in, linked or not.
-    public func folder(for event: ActivityEvent) -> WorkFolder? { event.path.flatMap(folders.folder(containing:)) }
 
     /// `name` as a whole word of `title`.
     static func title(_ title: String, names name: String) -> Bool {

@@ -16,16 +16,9 @@ public struct WorkSpan: Sendable, Hashable {
 
     public var duration: TimeInterval { lastActivity.timeIntervalSince(start) }
 
-    /// The target with the most evidence.
+    /// The target with the most evidence (the smaller target on a tie, so the answer never varies).
     public var dominant: Target? {
-        seconds.max { ($0.value, Self.order($1.key)) < ($1.value, Self.order($0.key)) }?.key ?? edited.first
-    }
-
-    private static func order(_ target: Target) -> String {
-        switch target {
-        case .client(let id): "c" + id.uuidString
-        case .project(let id): "p" + id.uuidString
-        }
+        seconds.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key ?? edited.min()
     }
 }
 
@@ -42,9 +35,6 @@ public struct StartProposal: Sendable, Hashable {
         self.since = since
         self.folder = folder
     }
-
-    public var projectId: UUID? { target?.projectId }
-    public var clientId: UUID? { target?.clientId }
 }
 
 /// What the engine asks the user.
@@ -96,20 +86,35 @@ public struct ActivityEngine: Sendable {
         /// Recent sessions: the usual length of a session.
         public var history: [TimeEntry]
         public var day: WorkingDay
+        /// A project's client: a client and its projects are one family, proposed and held back together.
+        public var clientOf: @Sendable (UUID) -> UUID?
 
-        public init(running: TimeEntry?, attribution: Attribution, history: [TimeEntry], day: WorkingDay) {
+        public init(
+            running: TimeEntry?, attribution: Attribution, history: [TimeEntry], day: WorkingDay,
+            clientOf: @escaping @Sendable (UUID) -> UUID? = { _ in nil }
+        ) {
             self.running = running
             self.attribution = attribution
             self.history = history
             self.day = day
+            self.clientOf = clientOf
+        }
+
+        /// The family a target belongs to: its client, else the project alone (a project whose client isn't known).
+        func family(_ target: Target) -> Target {
+            switch target {
+            case .client: target
+            case .project(let id): clientOf(id).map { .client($0) } ?? target
+            }
         }
     }
 
     public var configuration: Configuration
     public private(set) var span: WorkSpan?
-    private var proposed: Set<Target> = []
+    /// What this span proposed, by family: a family is proposed once, but a project may still replace its client.
+    private var proposed: [Target: Target] = [:]
     private var reminded = false
-    /// Proposals held back until a date, by target (nil: the untracked reminder).
+    /// Proposals held back until a date, by family (nil: the untracked reminder).
     private var heldBack: [Target?: Date] = [:]
 
     public init(configuration: Configuration = Configuration()) {
@@ -140,14 +145,14 @@ public struct ActivityEngine: Sendable {
                 return []
             }
             record(event, attribution: context.attribution)
-            return evaluate(now: now)
+            return evaluate(context: context, now: now)
         }
     }
 
     /// Runs the rules that depend on time passing: the long timer, the end of a span.
     public mutating func tick(context: Context, now: Date) -> [Proposal] {
         if let span, now.timeIntervalSince(span.lastActivity) > configuration.spanGap { endSpan() }
-        guard let running = context.running else { return evaluate(now: now) }
+        guard let running = context.running else { return evaluate(context: context, now: now) }
         endSpan()
         guard configuration.asksAboutLongTimers,
             Review.isUnusuallyLong(running, history: context.history, day: context.day, now: now)
@@ -160,15 +165,18 @@ public struct ActivityEngine: Sendable {
         ]
     }
 
-    /// "Not now": the same proposal waits `notNow`.
+    /// "Not now": the same proposal, and any other of its family, waits `notNow`.
     public mutating func holdBack(_ proposal: StartProposal, untracked: Bool, now: Date) {
-        heldBack[untracked ? nil : proposal.target] = now.addingTimeInterval(configuration.notNow)
+        // The family it was proposed for (it is the latest proposal of that family).
+        let family = proposal.target.map { target in proposed.first { $0.value == target }?.key ?? target }
+        heldBack[untracked ? nil : family] = now.addingTimeInterval(configuration.notNow)
     }
 
-    /// A timer stopped: activity on its project, or on its client as a whole, proposes nothing for a while.
+    /// A timer stopped: activity on its project's family (its client, the client's other projects) proposes
+    /// nothing for a while. The project is held too, should its client be unknown here.
     public mutating func timerStopped(projectId: UUID, clientId: UUID?, at date: Date) {
-        for target in [Target.project(projectId)] + (clientId.map { [.client($0)] } ?? []) {
-            heldBack[target] = max(heldBack[target] ?? .distantPast, date.addingTimeInterval(configuration.afterStop))
+        for key in [Target.project(projectId)] + (clientId.map { [Target.client($0)] } ?? []) {
+            heldBack[key] = max(heldBack[key] ?? .distantPast, date.addingTimeInterval(configuration.afterStop))
         }
     }
 
@@ -177,31 +185,42 @@ public struct ActivityEngine: Sendable {
     private mutating func record(_ event: ActivityEvent, attribution: Attribution) {
         if span == nil || event.start.timeIntervalSince(span!.lastActivity) > configuration.spanGap {
             span = WorkSpan(start: event.start, lastActivity: event.end)
-            proposed = []
+            proposed = [:]
             reminded = false
         }
         span!.lastActivity = max(span!.lastActivity, event.end)
-        guard let target = attribution.target(for: event) else { return }
+        let attributed = attribution.attribute(event)
+        guard let target = attributed.target else { return }
         span!.seconds[target, default: 0] += event.duration
         span!.firstSeen[target] = min(span!.firstSeen[target] ?? event.start, event.start)
-        if let folder = attribution.folder(for: event), folder.target == target {
-            span!.folders[target] = folder.name
+        if let place = attributed.place, place.target == target {
+            span!.folders[target] = place.folder.name
             if event.kind != .focus { span!.edited.insert(target) }
         }
     }
 
-    private mutating func evaluate(now: Date) -> [Proposal] {
+    private mutating func evaluate(context: Context, now: Date) -> [Proposal] {
         guard let span else { return [] }
         var proposals: [Proposal] = []
         if configuration.proposesStarts {
             let ready = span.firstSeen.keys.filter { target in
-                !proposed.contains(target) && !isHeldBack(target, now: now)
+                let family = context.family(target)
+                return !isHeldBack(family, now: now) && !isHeldBack(target, now: now)
                     && (span.edited.contains(target)
                         || span.seconds[target, default: 0] >= configuration.startEvidence)
+                    // Once per family; a project may replace its client's proposal, never the reverse.
+                    && (proposed[family] == nil || (proposed[family] == family && target != family))
             }
-            // One at a time: the target with the most evidence.
-            if let target = ready.max(by: { span.seconds[$0, default: 0] < span.seconds[$1, default: 0] }) {
-                proposed.insert(target)
+            // In each family the most specific (a project over its client, then the most evidence); one at a
+            // time, the family's pick with the most evidence.
+            let evidence = { (target: Target) in span.seconds[target, default: 0] }
+            let picks = Dictionary(grouping: ready, by: context.family).values.compactMap { members in
+                // A project's family is its client: a target that isn't its own family is the more specific.
+                let specificity = { (target: Target) in target == context.family(target) ? 0 : 1 }
+                return members.max { a, b in (specificity(a), evidence(a), b) < (specificity(b), evidence(b), a) }
+            }
+            if let target = picks.max(by: { (evidence($0), $1) < (evidence($1), $0) }) {
+                proposed[context.family(target)] = target
                 proposals.append(.start(proposal(target, since: span.firstSeen[target]!)))
             }
         }
@@ -220,7 +239,7 @@ public struct ActivityEngine: Sendable {
 
     private mutating func endSpan() {
         span = nil
-        proposed = []
+        proposed = [:]
         reminded = false
     }
 }

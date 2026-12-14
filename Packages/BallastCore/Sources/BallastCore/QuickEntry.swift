@@ -94,6 +94,15 @@ public struct QuickEntry: Sendable, Equatable {
         return nil
     }
 
+    /// The project work on a whole client goes to, wherever that is decided (a typed client name, a folder or
+    /// a rule linked to the client): its most recently tracked active project, else its first active one by name.
+    public static func project(ofClient clientId: UUID, projects: [Project], recent: [TimeEntry]) -> UUID? {
+        let active = projects.filter { $0.clientId == clientId && !$0.archived }
+        let tracked = recent.filter { entry in entry.deletedAt == nil && active.contains { $0.id == entry.projectId } }
+        return tracked.max { $0.startedAt < $1.startedAt }?.projectId
+            ?? active.min { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }?.id
+    }
+
     public static func matchProject(_ words: [String], projects: [Project], clients: [Client], recent: [TimeEntry])
         -> (UUID?, [String])
     {
@@ -114,11 +123,9 @@ public struct QuickEntry: Sendable, Equatable {
                 let short = Array(name.prefix(1))
                 for candidate in [name, short] where !candidate.isEmpty {
                     if let at = find(candidate, in: normalized) {
-                        let ofClient = projects.filter { $0.clientId == client.id }
-                        // The client's most recently tracked project, else its first.
-                        let last = recent.sorted { $0.startedAt > $1.startedAt }
-                            .first { e in ofClient.contains { $0.id == e.projectId } }?.projectId
-                        guard let id = last ?? ofClient.first?.id else { continue }
+                        guard let id = project(ofClient: client.id, projects: projects, recent: recent) else {
+                            continue
+                        }
                         var rest = words
                         rest.removeSubrange(at..<(at + candidate.count))
                         return (id, rest)

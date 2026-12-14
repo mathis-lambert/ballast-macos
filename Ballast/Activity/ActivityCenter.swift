@@ -59,6 +59,8 @@ final class ActivityCenter {
     @ObservationIgnored private let summarizers: Summarizers
     @ObservationIgnored private let server: ServerSummarizer
     @ObservationIgnored private var engine: ActivityEngine
+    /// The folders and rules as the engine reads them, rebuilt when they change, not per event.
+    @ObservationIgnored private var attribution: Attribution
     @ObservationIgnored private var tasks: [SourceID: Task<Void, Never>] = [:]
     @ObservationIgnored private var heartbeat: Heartbeat?
     /// Events waiting to be stored together, a few seconds at most.
@@ -81,6 +83,7 @@ final class ActivityCenter {
         let preferences = ActivityPreferences.load(migrating: live)
         self.preferences = preferences
         engine = ActivityEngine(configuration: preferences.engine)
+        attribution = preferences.attribution
         server = ServerSummarizer { @MainActor [weak model] in model?.api }
         summarizers = Summarizers(onDevice: OnDeviceSummarizer(), server: server)
         observations = (try? store.observations()) ?? []
@@ -104,6 +107,7 @@ final class ActivityCenter {
             || next.exclusions != preferences.exclusions || next.isPaused() != preferences.isPaused()
         let added = next.sources.subtracting(preferences.sources)
         preferences = next
+        attribution = preferences.attribution
         if live { preferences.save() }
         engine.configuration = preferences.engine
         if restart { restartSources() }
@@ -174,9 +178,10 @@ final class ActivityCenter {
     }
 
     private var context: ActivityEngine.Context {
-        .init(
-            running: model.running, attribution: preferences.attribution, history: model.recent,
-            day: model.workingDay)
+        let catalog = model.catalog
+        return .init(
+            running: model.running, attribution: attribution, history: model.recent, day: model.workingDay,
+            clientOf: { catalog.client(ofProject: $0) })
     }
 
     /// Every minute: the rules that depend on time, the end of a pause, then rarer chores.
@@ -238,14 +243,10 @@ final class ActivityCenter {
 
     private var isOnScreen: Bool { panelVisible || PaletteWindow.shared.isVisible }
 
-    /// The project a prompt starts: its own; for a whole client, the client's last tracked project (else its
-    /// first); without either, the one a new timer would start on.
+    /// The project a prompt starts: its own; for a whole client, the client's usual one (`ProjectCatalog`);
+    /// without either, the one a new timer would start on.
     func project(of prompt: ActivityPrompt) -> UUID? {
-        switch prompt.proposal.target {
-        case .project(let id): id
-        case .client(let id): model.startingProject(ofClient: id)
-        case nil: model.nextTimerProject
-        }
+        prompt.proposal.target.flatMap(model.catalog.project(for:)) ?? model.nextTimerProject
     }
 
     /// "Activity in Hybird since 14:05", "Activity in Hybird · Ellie since 14:05", "Working 45 min without a
@@ -324,16 +325,7 @@ final class ActivityCenter {
             let entries = try? model.store.entries(
                 in: DateInterval(start: window.start.addingTimeInterval(-86_400), end: window.end))
         else { return }
-        let found = Review.uncovered(events, entries: entries, attribution: preferences.attribution) {
-            title, client in
-            // Work on a whole client narrows to its projects: one named in the title, else its only one.
-            let projects = model.activeProjects.filter { client == nil || $0.clientId == client }
-            let named = QuickEntry.matchProject(
-                title.split(separator: " ").map(String.init), projects: projects, clients: model.clients,
-                recent: model.recent
-            ).0
-            return named ?? (client != nil && projects.count == 1 ? projects.first?.id : nil)
-        }
+        let found = Review.uncovered(events, entries: entries, attribution: attribution, catalog: model.catalog)
         model.propose(
             found.map { work in
                 let words = registry.entry(work.source)?.words(for: work) ?? (title: work.title, detail: "")
@@ -414,7 +406,7 @@ final class ActivityCenter {
     /// A timer stopped: its project's activity proposes nothing for a while, and a description is proposed.
     private func sessionEnded(_ entry: TimeEntry) {
         engine.timerStopped(
-            projectId: entry.projectId, clientId: model.project(entry.projectId)?.clientId, at: entry.endedAt ?? .now)
+            projectId: entry.projectId, clientId: model.clientId(ofProject: entry.projectId), at: entry.endedAt ?? .now)
         clearPrompts()
         reviewIsDue = true
         guard preferences.describesOnStop, let end = entry.endedAt,
@@ -436,7 +428,7 @@ final class ActivityCenter {
         let earlier = ((try? model.store.entries(in: DateInterval(start: lookback.start, end: entry.startedAt))) ?? [])
             .filter { $0.id != entry.id }.suffix(30)
         let request = SummaryRequest(
-            session: entry, clientId: model.project(entry.projectId)?.clientId, end: end,
+            session: entry, clientId: model.clientId(ofProject: entry.projectId), end: end,
             project: model.label(entry.projectId),
             language: model.client(ofProject: entry.projectId)?.language ?? Locale.current.language.languageCode?
                 .identifier ?? "en",

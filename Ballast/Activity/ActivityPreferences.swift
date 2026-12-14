@@ -6,8 +6,9 @@ import Foundation
 struct ActivityPreferences: Codable, Equatable {
     /// Every source is off until the user turns it on.
     var sources: Set<SourceID> = []
-    var folders: [WorkFolder] = []
-    var rules: [AttributionRule] = []
+    /// A folder or a rule that can't be read (damaged, or from a newer build) is dropped alone.
+    @Lossy var folders: [WorkFolder] = []
+    @Lossy var rules: [AttributionRule] = []
     var exclusions = Exclusions.defaults
     /// Nothing is read until then.
     var pausedUntil: Date?
@@ -43,12 +44,13 @@ struct ActivityPreferences: Codable, Equatable {
     private static let key = "activity.preferences"
 
     /// The saved preferences, else the earlier version's settings: `migrating`, they are saved as preferences
-    /// and the old keys forgotten (snapshot runs leave them alone).
+    /// and the old keys forgotten (snapshot runs leave them alone). Saved preferences that can't be read at all
+    /// (a newer build's) are set aside under another key, never overwritten by the earlier version's settings.
     static func load(from defaults: UserDefaults = .standard, migrating: Bool) -> ActivityPreferences {
-        if let data = defaults.data(forKey: key),
-            let preferences = try? JSONDecoder().decode(ActivityPreferences.self, from: data)
-        {
-            return preferences
+        if let data = defaults.data(forKey: key) {
+            if let preferences = try? JSONDecoder().decode(ActivityPreferences.self, from: data) { return preferences }
+            if migrating { defaults.set(data, forKey: key + ".unreadable") }
+            return ActivityPreferences()
         }
         let preferences = legacy(defaults)
         if migrating {
