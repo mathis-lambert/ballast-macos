@@ -1,3 +1,4 @@
+import ActivityStore
 import AppKit
 import BallastCore
 import SwiftUI
@@ -13,19 +14,20 @@ struct BallastApp: App {
     init() {
         let path = ProcessInfo.processInfo.environment["BALLAST_DATABASE"] ?? (try? LocalStore.defaultPath())
         let store = (try? LocalStore(path: path)) ?? (try! LocalStore())
-        let model = AppModel(store: store)
-        model.present = Presenter(
-            toast: { HUDWindow.shared.show($0) },
-            editor: { PaletteWindow.shared.show(model: model, editor: $0) })
+        // The same database: activity's tables migrate after the mirror's.
+        let model = AppModel(store: store, activityStore: try! ActivityStore(store))
         _model = State(initialValue: model)
-        let activity = ActivityCenter(model: model)
-        _activity = State(initialValue: activity)
         var snapshot = false
         #if DEBUG
-            // Snapshot runs leave this Mac's global shortcuts to the app that is running.
+            // Snapshot runs leave this Mac's global shortcuts and activity to the app that is running.
             snapshot = ProcessInfo.processInfo.environment["BALLAST_SNAPSHOT_DIR"] != nil
         #endif
-        _hotkeys = State(initialValue: Hotkeys(model: model, live: !snapshot))
+        let activity = ActivityCenter(model: model, store: model.activityStore, live: !snapshot)
+        _activity = State(initialValue: activity)
+        model.present = Presenter(
+            toast: { HUDWindow.shared.show($0) },
+            editor: { PaletteWindow.shared.show(model: model, activity: activity, editor: $0) })
+        _hotkeys = State(initialValue: Hotkeys(model: model, activity: activity, live: !snapshot))
         AppDelegate.model = model
         #if DEBUG
             Snapshot.startIfRequested(model: model, activity: activity)

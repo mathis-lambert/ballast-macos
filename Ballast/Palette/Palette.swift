@@ -1,3 +1,4 @@
+import ActivityKit
 import AppKit
 import BallastCore
 import SwiftUI
@@ -58,6 +59,7 @@ struct PaletteItem: Identifiable {
 @MainActor @Observable
 final class PaletteController {
     let model: AppModel
+    let activity: ActivityCenter
     @ObservationIgnored var close: () -> Void = {}
     var query = "" {
         didSet {
@@ -81,8 +83,9 @@ final class PaletteController {
     /// Bumped by the window once it is key, so the search field takes focus.
     var focusRequest = 0
 
-    init(model: AppModel, editor: EntryEditorRequest? = nil) {
+    init(model: AppModel, activity: ActivityCenter, editor: EntryEditorRequest? = nil) {
         self.model = model
+        self.activity = activity
         self.editor = editor
         openedOnEditor = editor != nil
     }
@@ -187,9 +190,9 @@ final class PaletteController {
     var items: [PaletteItem] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty {
-            return timer + review + Array(recent.prefix(6)) + Array(projects.prefix(5)) + commands
+            return timer + proposals + review + Array(recent.prefix(6)) + Array(projects.prefix(5)) + commands
         }
-        let pool = timer + review + recent + projects + commands
+        let pool = timer + proposals + review + recent + projects + commands
         let found = pool.filter { matches($0, trimmed) }
         return (record(trimmed).map { [$0] } ?? []) + found.prefix(30)
     }
@@ -264,6 +267,68 @@ final class PaletteController {
         ]
     }
 
+    /// The description proposed for the session that just stopped, then the starts the activity proposes.
+    private var proposals: [PaletteItem] {
+        var items: [PaletteItem] = []
+        if let review = activity.review {
+            let entry = review.entry
+            let length = Display.duration(entry.seconds())
+            switch review.state {
+            case .writing:
+                items.append(
+                    PaletteItem(
+                        id: "describe", section: .review, title: String(localized: "Writing a description…"),
+                        subtitle: "\(length) · \(model.label(entry.projectId))", symbol: "text.append",
+                        tint: Theme.accent, keywords: "describe description",
+                        actions: [
+                            PaletteAction(id: "skip", title: String(localized: "Skip"), symbol: "xmark", key: .delete) {
+                                [unowned self] in activity.skip(review)
+                            }
+                        ]))
+            case .ready(let summary, _):
+                let continues = summary.continues.map { String(localized: "Continues “\($0.title)”") }
+                items.append(
+                    PaletteItem(
+                        id: "describe", section: .review, title: summary.title,
+                        subtitle: [continues, length, model.label(entry.projectId)].compactMap { $0 }
+                            .joined(separator: " · "),
+                        symbol: "text.append", tint: Theme.accent, keywords: "describe description",
+                        actions: [
+                            PaletteAction(
+                                id: "accept", title: String(localized: "Use this description"), symbol: "checkmark"
+                            ) { [unowned self] in activity.accept(review, title: summary.title) },
+                            PaletteAction(id: "edit", title: String(localized: "Edit…"), symbol: "pencil", key: .edit) {
+                                [unowned self] in
+                                activity.edit(review)
+                            },
+                            PaletteAction(id: "skip", title: String(localized: "Skip"), symbol: "xmark", key: .delete) {
+                                [unowned self] in activity.skip(review)
+                            },
+                        ]))
+            }
+        }
+        for prompt in activity.prompts {
+            items.append(
+                PaletteItem(
+                    id: "prompt-\(prompt.id)", section: .review, title: activity.headline(prompt),
+                    subtitle: activity.detail(prompt), symbol: "play.circle",
+                    tint: model.project(activity.project(of: prompt))?.tint ?? Theme.accent,
+                    keywords: "start timer activity",
+                    actions: [
+                        PaletteAction(id: "start", title: activity.action(prompt), symbol: "play.fill") {
+                            [unowned self] in
+                            activity.accept(prompt)
+                            close()
+                        },
+                        PaletteAction(id: "notNow", title: String(localized: "Not now"), symbol: "xmark", key: .delete)
+                        {
+                            [unowned self] in activity.notNow(prompt)
+                        },
+                    ]))
+        }
+        return items
+    }
+
     private var review: [PaletteItem] {
         let zone = model.timeZone
         let suggestions = model.suggestions.map { suggestion -> PaletteItem in
@@ -272,7 +337,7 @@ final class PaletteController {
                 id: "dismiss", title: String(localized: "Dismiss"), symbol: "xmark", key: .delete
             ) { [unowned self] in model.dismiss(suggestion) }
             var actions: [PaletteAction]
-            switch suggestion.source {
+            switch suggestion.kind {
             case .idle:
                 actions = [
                     PaletteAction(id: "remove", title: String(localized: "Remove idle time"), symbol: "scissors") {
@@ -314,7 +379,7 @@ final class PaletteController {
             return PaletteItem(
                 id: "suggestion-\(suggestion.id)", section: .review, title: suggestion.title,
                 subtitle: [when, suggestion.detail].filter { !$0.isEmpty }.joined(separator: " · "),
-                symbol: Self.symbol(suggestion.source), tint: Self.tint(suggestion.source),
+                symbol: Self.symbol(suggestion.kind), tint: Self.tint(suggestion.kind),
                 accessory: Display.duration(suggestion.interval.duration),
                 keywords: "review suggestion", actions: actions)
         }
@@ -444,6 +509,30 @@ final class PaletteController {
                         }
                     ]))
         }
+        if !activity.preferences.sources.isEmpty {
+            let paused = activity.preferences.isPaused()
+            result.append(
+                PaletteItem(
+                    id: "pause", section: .command,
+                    title: paused
+                        ? String(localized: "Resume activity tracking")
+                        : String(localized: "Pause activity tracking for an hour"),
+                    symbol: paused ? "play.circle" : "pause.circle", keywords: "privacy activity pause resume",
+                    actions: [
+                        PaletteAction(
+                            id: "pause", title: paused ? String(localized: "Resume") : String(localized: "Pause"),
+                            symbol: paused ? "play.circle" : "pause.circle"
+                        ) { [unowned self] in
+                            activity.pause(for: paused ? nil : 3600)
+                            model.showToast(
+                                paused
+                                    ? String(localized: "Activity tracking resumed")
+                                    : String(localized: "Activity tracking paused for an hour"),
+                                symbol: paused ? "play.circle.fill" : "pause.circle.fill")
+                            close()
+                        }
+                    ]))
+        }
         result.append(
             PaletteItem(
                 id: "settings", section: .command, title: String(localized: "Settings…"), symbol: "gearshape",
@@ -481,8 +570,8 @@ final class PaletteController {
         }
     }
 
-    static func symbol(_ source: ActivitySource) -> String {
-        switch source {
+    static func symbol(_ kind: Suggestion.Kind) -> String {
+        switch kind {
         case .idle: "moon.zzz.fill"
         case .longTimer: "hourglass"
         case .calendar: "calendar"
@@ -490,8 +579,8 @@ final class PaletteController {
         }
     }
 
-    static func tint(_ source: ActivitySource) -> Color {
-        switch source {
+    static func tint(_ kind: Suggestion.Kind) -> Color {
+        switch kind {
         case .idle: ProjectTint.color("indigo")
         case .longTimer: Theme.warning
         case .calendar: ProjectTint.color("coral")

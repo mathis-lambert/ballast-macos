@@ -25,3 +25,4 @@ sparkle-private-key*
 .DS_Store
 .vscode/
 .idea/
+Packages/BallastActivity/Package.resolved

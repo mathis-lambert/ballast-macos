@@ -1,3 +1,5 @@
+import ActivityKit
+import ActivityStore
 import AppKit
 import BallastCore
 import Network
@@ -22,7 +24,11 @@ final class AppModel {
     }
 
     let store: LocalStore
+    /// Suggestions to review (written by `ActivityCenter`, settled here).
+    let activityStore: ActivityStore
     private(set) var account: OAuth.Account?
+    /// The signed-in server's API.
+    @ObservationIgnored private(set) var api: BallastAPI?
     private(set) var connection: Connection = .signedOut
     private(set) var projects: [Project] = []
     private(set) var clients: [Client] = []
@@ -47,6 +53,8 @@ final class AppModel {
     }
     /// What the interface shows on the model's behalf: the HUD and the session editor (set by the app).
     @ObservationIgnored var present = Presenter()
+    /// A session this Mac stopped (or switched away from), with its end.
+    @ObservationIgnored var sessionEnded: (TimeEntry) -> Void = { _ in }
 
     /// The business time zone. The server does not publish it, so it defaults to this Mac's.
     var timeZone: TimeZone {
@@ -64,8 +72,9 @@ final class AppModel {
     @ObservationIgnored private var backoff: TimeInterval = 5
     @ObservationIgnored private var isSyncing = false
 
-    init(store: LocalStore, transport: Transport = URLSessionTransport()) {
+    init(store: LocalStore, activityStore: ActivityStore, transport: Transport = URLSessionTransport()) {
         self.store = store
+        self.activityStore = activityStore
         self.transport = transport
         timeZone = UserDefaults.standard.string(forKey: "timeZone").flatMap(TimeZone.init(identifier:)) ?? .current
         menuBarStyle = UserDefaults.standard.string(forKey: "menuBarStyle").flatMap(MenuBarStyle.init) ?? .time
@@ -182,8 +191,10 @@ final class AppModel {
     /// Starts a timer (stopping the running one at the same instant). `announce` confirms it in the HUD, for
     /// shortcuts and the palette, which leave nothing else on screen.
     func start(projectId: UUID, title: String = "", at: Date = .now, announce: Bool = false) {
+        let previous = running
         let done = perform { try store.start(projectId: projectId, title: title, at: at) }
         timerTitle = ""
+        if done, let previous { ended(previous.id) }
         if announce && done {
             showToast(
                 String(localized: "Timer started"),
@@ -195,6 +206,7 @@ final class AppModel {
     func stop(at: Date = .now, announce: Bool = false) {
         let stopped = running
         let done = perform { try store.stop(at: at) }
+        if done, let stopped { ended(stopped.id) }
         if announce, done, let stopped {
             showToast(
                 String(localized: "Timer stopped"),
@@ -209,6 +221,11 @@ final class AppModel {
         } else if let project = nextTimerProject {
             start(projectId: project, title: timerTitle, announce: announce)
         }
+    }
+
+    /// Tells whoever listens that a session ended, as it is stored now.
+    private func ended(_ id: UUID) {
+        if let entry = try? store.entry(id), entry.endedAt != nil { sessionEnded(entry) }
     }
 
     @discardableResult
@@ -290,18 +307,18 @@ final class AppModel {
     func accept(_ suggestion: Suggestion, as entry: TimeEntry) -> Bool {
         perform {
             try store.save(entry)
-            try store.settle(suggestion.id, as: .accepted)
+            try activityStore.settle(suggestion.id, as: .accepted)
         }
     }
 
-    func dismiss(_ suggestion: Suggestion) { perform { try store.settle(suggestion.id, as: .dismissed) } }
+    func dismiss(_ suggestion: Suggestion) { perform { try activityStore.settle(suggestion.id, as: .dismissed) } }
 
     /// An idle stretch while the timer ran: keep it, take it out (the session ends when it began and a new one
     /// starts when it ended), or stop the timer when it began.
     enum IdleChoice { case keep, remove, stopAtIdle }
     func resolveIdle(_ suggestion: Suggestion, _ choice: IdleChoice) {
         perform {
-            try store.settle(suggestion.id, as: choice == .keep ? .dismissed : .accepted)
+            try activityStore.settle(suggestion.id, as: choice == .keep ? .dismissed : .accepted)
             guard choice != .keep, let running = try store.running(), running.startedAt < suggestion.start else {
                 return
             }
@@ -341,7 +358,7 @@ final class AppModel {
             update(\.week, try store.entries(in: workingDay.week(containing: .now)))
             update(\.recent, try store.recentEntries(limit: 50))
             update(\.overwritten, try store.overwritten())
-            update(\.suggestions, try store.pendingSuggestions())
+            update(\.suggestions, try activityStore.pendingSuggestions())
             update(\.pending, try store.pendingCount())
             update(\.lastSync, store.meta("lastSync"))
         } catch {
@@ -481,6 +498,7 @@ final class AppModel {
         if let current = tokens.load() { await OAuth.revoke(account, current, transport: transport) }
         tokens.save(nil)
         engine = nil
+        api = nil
         loop?.cancel()
         loop = nil
         self.account = nil
@@ -492,7 +510,9 @@ final class AppModel {
         let auth = AuthSession(
             account: account, store: tokenStore(for: account.issuer), transport: transport,
             onSignedOut: { [weak self] in Task { @MainActor in self?.connection = .expired } })
-        engine = SyncEngine(store: store, api: BallastAPI(base: account.server, auth: auth, transport: transport))
+        let api = BallastAPI(base: account.server, auth: auth, transport: transport)
+        self.api = api
+        engine = SyncEngine(store: store, api: api)
         connection = .online
         loop?.cancel()
         loop = Task { [weak self] in await self?.runLoop() }
@@ -563,8 +583,12 @@ final class AppModel {
 
     // MARK: Web
 
-    func openWeb(_ path: String = "") {
-        guard let account else { return }
-        NSWorkspace.shared.open(account.server.appending(path: path))
+    func openWeb(_ path: String = "", query: [URLQueryItem] = []) {
+        guard let account,
+            var components = URLComponents(
+                url: account.server.appending(path: path), resolvingAgainstBaseURL: false)
+        else { return }
+        if !query.isEmpty { components.queryItems = query }
+        if let url = components.url { NSWorkspace.shared.open(url) }
     }
 }

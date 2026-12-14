@@ -16,12 +16,13 @@ struct MenuBarPanel: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if model.connection == .expired { ExpiredNotice(model: model) }
                     TimerCard(model: model)
+                    ActivityProposals(model: model, activity: activity)
                     Totals(model: model).padding(.horizontal, 4)
                 }
                 .padding(.horizontal, 10)
                 ResumeList(model: model).padding(.horizontal, 5).padding(.top, 10)
                 if model.inboxCount > 0 {
-                    ReviewRow(model: model).padding(.horizontal, 5)
+                    ReviewRow(model: model, activity: activity).padding(.horizontal, 5)
                 }
                 Spacer().frame(height: 6)
             }
@@ -34,8 +35,9 @@ struct MenuBarPanel: View {
         .onAppear {
             model.reload()
             model.kick()
-            activity.scanSoon()
+            activity.panelVisible = true
         }
+        .onDisappear { activity.panelVisible = false }
     }
 
     private var header: some View {
@@ -51,7 +53,7 @@ struct MenuBarPanel: View {
         VStack(spacing: 0) {
             if model.account != nil {
                 MenuRow {
-                    PaletteWindow.shared.show(model: model)
+                    PaletteWindow.shared.show(model: model, activity: activity)
                 } label: {
                     FooterLabel(title: String(localized: "Search or record…"), keys: ShortcutText.palette)
                 }
@@ -326,9 +328,10 @@ private struct SessionMenu: View {
 
 private struct ReviewRow: View {
     let model: AppModel
+    let activity: ActivityCenter
     var body: some View {
         MenuRow {
-            PaletteWindow.shared.show(model: model)
+            PaletteWindow.shared.show(model: model, activity: activity)
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "tray.full.fill").foregroundStyle(Theme.accent).imageScale(.small)

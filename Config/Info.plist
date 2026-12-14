@@ -20,6 +20,8 @@
   <key>NSHumanReadableCopyright</key><string>© 2026 Mathis Lambert</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
   <string>Ballast proposes calendar events with no session at their time. Event times and titles stay on this Mac; only suggestions you accept are recorded.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Ballast reads the address and title of the tab in front to propose timers and describe your sessions. They stay on this Mac; private windows are skipped.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

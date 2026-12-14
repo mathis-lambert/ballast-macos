@@ -1,22 +1,42 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@ for %@ while the timer ran": {
+    "%@: %lld events": {
       "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ pendant %2$@ alors que le minuteur tournait"
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@: %lld event"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@: %lld events"
+                }
+              }
+            }
           }
-        }
-      }
-    },
-    "%@: %lld commits of the last 7 days, %lld new suggestions": {
-      "localizations": {
+        },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ : commits des 7 derniers jours : %2$lld, nouvelles suggestions : %3$lld"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ : %lld événement"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ : %lld événements"
+                }
+              }
+            }
           }
         }
       }
@@ -54,6 +74,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld commits dans %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld jour"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld jours"
                 }
               }
             }
@@ -231,12 +291,22 @@
         }
       }
     },
-    "A timer ran unusually long": {
+    "Accept": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un minuteur a tourné inhabituellement longtemps"
+            "value": "Accepter"
+          }
+        }
+      }
+    },
+    "Accessibility": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibilité"
           }
         }
       }
@@ -261,6 +331,86 @@
         }
       }
     },
+    "Active %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active %@"
+          }
+        }
+      }
+    },
+    "Activity": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activité"
+          }
+        }
+      }
+    },
+    "Activity in %@ since %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activité sur %1$@ depuis %2$@"
+          }
+        }
+      }
+    },
+    "Activity in a folder linked to a project proposes its timer. Folders that are git repositories also give their commits.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une activité dans un dossier lié à un projet propose son minuteur. Les dossiers qui sont des dépôts git donnent aussi leurs commits."
+          }
+        }
+      }
+    },
+    "Activity in a linked folder, or matching a rule, with no timer running.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une activité dans un dossier lié, ou qui répond à une règle, sans minuteur en cours."
+          }
+        }
+      }
+    },
+    "Activity paused until %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activité en pause jusqu’à %@"
+          }
+        }
+      }
+    },
+    "Activity tracking paused for an hour": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suivi de l’activité en pause pour une heure"
+          }
+        }
+      }
+    },
+    "Activity tracking resumed": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suivi de l’activité repris"
+          }
+        }
+      }
+    },
     "Add": {
       "localizations": {
         "fr": {
@@ -281,6 +431,16 @@
         }
       }
     },
+    "Add a folder…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un dossier…"
+          }
+        }
+      }
+    },
     "Add a project": {
       "localizations": {
         "fr": {
@@ -291,12 +451,12 @@
         }
       }
     },
-    "Add a repository…": {
+    "Add a rule": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajouter un dépôt…"
+            "value": "Ajouter une règle"
           }
         }
       }
@@ -321,6 +481,16 @@
         }
       }
     },
+    "Add an app…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une app…"
+          }
+        }
+      }
+    },
     "Add session": {
       "localizations": {
         "fr": {
@@ -341,22 +511,32 @@
         }
       }
     },
-    "After %lld minutes": {
+    "Allowed": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Après %lld minutes"
+            "value": "Autorisé"
           }
         }
       }
     },
-    "Allow Ballast in System Settings › Privacy & Security › Calendars.": {
+    "Allow…": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Autorisez Ballast dans Réglages Système › Confidentialité et sécurité › Calendriers."
+            "value": "Autoriser…"
+          }
+        }
+      }
+    },
+    "An app, a website or words in a window title that always mean one project.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une app, un site ou des mots dans un titre de fenêtre qui désignent toujours un projet."
           }
         }
       }
@@ -367,6 +547,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Une facture contient cette session : elle ne peut pas changer ici."
+          }
+        }
+      }
+    },
+    "App": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App"
+          }
+        }
+      }
+    },
+    "App in front": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App au premier plan"
+          }
+        }
+      }
+    },
+    "Apple Intelligence is getting ready on this Mac. Until then, the server writes from the connected services only.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence se prépare sur ce Mac. D’ici là, le serveur rédige à partir des services connectés seulement."
+          }
+        }
+      }
+    },
+    "Apple Intelligence writes on this Mac; nothing recorded leaves it. Connected services are read from the server when you are online.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence rédige sur ce Mac ; rien de ce qui est enregistré n’en sort. Les services connectés sont lus depuis le serveur quand vous êtes en ligne."
+          }
+        }
+      }
+    },
+    "Apps (%lld)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps (%lld)"
+          }
+        }
+      }
+    },
+    "Ask about time away of %lld minutes or more": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demander pour les absences de %lld minutes ou plus"
+          }
+        }
+      }
+    },
+    "Asked when it opens": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demandé à son ouverture"
           }
         }
       }
@@ -441,12 +691,42 @@
         }
       }
     },
+    "Browser tabs": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onglets du navigateur"
+          }
+        }
+      }
+    },
     "Business time zone": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Fuseau de l’entreprise"
+          }
+        }
+      }
+    },
+    "By your Ballast server": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par votre serveur Ballast"
+          }
+        }
+      }
+    },
+    "Calendar": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendrier"
           }
         }
       }
@@ -461,12 +741,12 @@
         }
       }
     },
-    "Calendar events": {
+    "Calendars": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Événements du calendrier"
+            "value": "Calendriers"
           }
         }
       }
@@ -531,12 +811,32 @@
         }
       }
     },
-    "Clear what was observed": {
+    "Clear": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Effacer ce qui a été observé"
+            "value": "Effacer"
+          }
+        }
+      }
+    },
+    "Clear what was recorded?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer ce qui a été enregistré ?"
+          }
+        }
+      }
+    },
+    "Clear what was recorded…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer ce qui a été enregistré…"
           }
         }
       }
@@ -581,6 +881,16 @@
         }
       }
     },
+    "Connected services": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Services connectés"
+          }
+        }
+      }
+    },
     "Continue": {
       "localizations": {
         "fr": {
@@ -617,6 +927,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reprendre la dernière session"
+          }
+        }
+      }
+    },
+    "Continues “%@”": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suite de « %@ »"
           }
         }
       }
@@ -661,12 +981,32 @@
         }
       }
     },
+    "Describe the session": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Décrire la session"
+          }
+        }
+      }
+    },
     "Description": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Travail"
+          }
+        }
+      }
+    },
+    "Descriptions": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descriptions"
           }
         }
       }
@@ -771,22 +1111,42 @@
         }
       }
     },
-    "Events of the last 7 days with no session at their time. Reads times and titles.": {
+    "Error": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les événements des 7 derniers jours sans session à leur heure. Lit les heures et les titres."
+            "value": "Erreur"
           }
         }
       }
     },
-    "Everything is read and kept on this Mac. Only a suggestion you accept becomes a session in Ballast. Never screenshots, keystrokes, window titles or browsing history.": {
+    "Everything is read and kept on this Mac. Raw activity never leaves it: only a condensed summary goes to your Ballast server, and only when the server writes your descriptions. Never screenshots, keystrokes or screen recordings.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tout est lu et gardé sur ce Mac. Seule une suggestion que vous acceptez devient une session dans Ballast. Jamais de captures d’écran, de frappes, de titres de fenêtres ni d’historique de navigation."
+            "value": "Tout est lu et gardé sur ce Mac. L’activité brute n’en sort jamais : seul un résumé condensé va à votre serveur Ballast, et seulement quand c’est lui qui rédige vos descriptions. Jamais de captures d’écran, de frappes au clavier ni d’enregistrement de l’écran."
+          }
+        }
+      }
+    },
+    "For an hour": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendant une heure"
+          }
+        }
+      }
+    },
+    "For four hours": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendant quatre heures"
           }
         }
       }
@@ -811,6 +1171,16 @@
         }
       }
     },
+    "From what happened during the session, continuing the wording of earlier ones.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "D’après ce qui s’est passé pendant la session, dans la continuité des précédentes."
+          }
+        }
+      }
+    },
     "From your calendar": {
       "localizations": {
         "fr": {
@@ -831,6 +1201,26 @@
         }
       }
     },
+    "GitHub, Linear, Slack and others are connected on the web. Their activity helps describe sessions.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub, Linear, Slack et les autres se connectent sur le web. Leur activité aide à décrire les sessions."
+          }
+        }
+      }
+    },
+    "How long since the last input, the screen locking and the Mac sleeping.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le temps depuis la dernière saisie, le verrouillage de l’écran et la mise en veille du Mac."
+          }
+        }
+      }
+    },
     "Icon only": {
       "localizations": {
         "fr": {
@@ -841,12 +1231,12 @@
         }
       }
     },
-    "Idle while the timer runs": {
+    "In the %@ folder": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inactivité pendant que le minuteur tourne"
+            "value": "Dans le dossier %@"
           }
         }
       }
@@ -867,6 +1257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Garder"
+          }
+        }
+      }
+    },
+    "Keep raw activity": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder l’activité brute"
           }
         }
       }
@@ -901,6 +1301,26 @@
         }
       }
     },
+    "Manage on the web…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gérer sur le web…"
+          }
+        }
+      }
+    },
+    "Match": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Critère"
+          }
+        }
+      }
+    },
     "Name a project or a client.": {
       "localizations": {
         "fr": {
@@ -917,6 +1337,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nommez un projet pour le démarrer, ou ajoutez une durée : « 2h audit Globex »."
+          }
+        }
+      }
+    },
+    "Needs the Time away source.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nécessite la source Absences."
+          }
+        }
+      }
+    },
+    "Never": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jamais"
+          }
+        }
+      }
+    },
+    "Never recorded": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jamais enregistré"
           }
         }
       }
@@ -951,6 +1401,16 @@
         }
       }
     },
+    "No activity yet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune activité pour l’instant"
+          }
+        }
+      }
+    },
     "No description": {
       "localizations": {
         "fr": {
@@ -971,12 +1431,12 @@
         }
       }
     },
-    "No input for a while, the screen locked or the Mac asleep: keep, remove or stop.": {
+    "No project": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune saisie depuis un moment, l’écran verrouillé ou le Mac en veille : garder, retirer ou arrêter."
+            "value": "Aucun projet"
           }
         }
       }
@@ -1001,12 +1461,52 @@
         }
       }
     },
-    "None": {
+    "No service connected yet.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucun"
+            "value": "Aucun service connecté pour l’instant."
+          }
+        }
+      }
+    },
+    "Not allowed": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refusé"
+          }
+        }
+      }
+    },
+    "Not allowed yet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas encore autorisé"
+          }
+        }
+      }
+    },
+    "Not connected": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non connecté"
+          }
+        }
+      }
+    },
+    "Not now": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus tard"
           }
         }
       }
@@ -1031,12 +1531,42 @@
         }
       }
     },
+    "Nothing is read while these apps or websites are in front. A word without a dot (“bank”) matches any address that contains it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’est lu quand ces apps ou ces sites sont au premier plan. Un mot sans point (« banque ») correspond à toute adresse qui le contient."
+          }
+        }
+      }
+    },
     "Nothing observed.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Rien d’observé."
+          }
+        }
+      }
+    },
+    "Nothing recorded.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien d’enregistré."
+          }
+        }
+      }
+    },
+    "Notifications": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
           }
         }
       }
@@ -1071,6 +1601,16 @@
         }
       }
     },
+    "On this Mac": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur ce Mac"
+          }
+        }
+      }
+    },
     "Open": {
       "localizations": {
         "fr": {
@@ -1101,6 +1641,16 @@
         }
       }
     },
+    "Open System Settings": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir Réglages Système"
+          }
+        }
+      }
+    },
     "Open at login": {
       "localizations": {
         "fr": {
@@ -1117,6 +1667,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ouvrir la palette"
+          }
+        }
+      }
+    },
+    "Pattern": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motif"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
+          }
+        }
+      }
+    },
+    "Pause activity tracking for an hour": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre le suivi de l’activité en pause pour une heure"
+          }
+        }
+      }
+    },
+    "Paused until %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause jusqu’à %@"
           }
         }
       }
@@ -1161,22 +1751,32 @@
         }
       }
     },
+    "Propose a description when a timer stops": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proposer une description à l’arrêt du minuteur"
+          }
+        }
+      }
+    },
+    "Propose a timer when you work on a project": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proposer un minuteur quand vous travaillez sur un projet"
+          }
+        }
+      }
+    },
     "Quit Ballast": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Quitter Ballast"
-          }
-        }
-      }
-    },
-    "Read %lld events of the last 7 days, %lld new suggestions": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Événements des 7 derniers jours lus : %1$lld, nouvelles suggestions : %2$lld"
           }
         }
       }
@@ -1191,12 +1791,42 @@
         }
       }
     },
+    "Recorded lately": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré récemment"
+          }
+        }
+      }
+    },
+    "Recorded on this Mac": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré sur ce Mac"
+          }
+        }
+      }
+    },
     "Refused: %@": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Refusée : %@"
+          }
+        }
+      }
+    },
+    "Remind me after working without a timer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me le rappeler après avoir travaillé sans minuteur"
           }
         }
       }
@@ -1231,12 +1861,12 @@
         }
       }
     },
-    "Repositories": {
+    "Restore the defaults": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dépôts"
+            "value": "Rétablir les valeurs par défaut"
           }
         }
       }
@@ -1247,6 +1877,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rétablir cette version"
+          }
+        }
+      }
+    },
+    "Resume": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprendre"
+          }
+        }
+      }
+    },
+    "Resume activity tracking": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprendre le suivi de l’activité"
           }
         }
       }
@@ -1267,6 +1917,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vérifier la suggestion"
+          }
+        }
+      }
+    },
+    "Rules": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Règles"
           }
         }
       }
@@ -1381,6 +2041,26 @@
         }
       }
     },
+    "Server summarisation is unavailable: your Ballast server has no model configured, and this Mac can’t write descriptions either.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La rédaction par le serveur est indisponible : aucun modèle n’est configuré sur votre serveur Ballast, et ce Mac ne peut pas non plus rédiger de descriptions."
+          }
+        }
+      }
+    },
+    "Server summarisation is unavailable: your Ballast server has no model configured. Apple Intelligence writes on this Mac meanwhile.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La rédaction par le serveur est indisponible : aucun modèle n’est configuré sur votre serveur Ballast. En attendant, Apple Intelligence rédige sur ce Mac."
+          }
+        }
+      }
+    },
     "Session added": {
       "localizations": {
         "fr": {
@@ -1481,6 +2161,26 @@
         }
       }
     },
+    "Sign in to see the services connected to your Ballast server.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous pour voir les services connectés à votre serveur Ballast."
+          }
+        }
+      }
+    },
+    "Sign in to your Ballast server to have it write descriptions.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous à votre serveur Ballast pour qu’il rédige les descriptions."
+          }
+        }
+      }
+    },
     "Sign in with Ballast": {
       "localizations": {
         "fr": {
@@ -1537,6 +2237,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Depuis %@"
+          }
+        }
+      }
+    },
+    "Skip": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passer"
           }
         }
       }
@@ -1617,6 +2327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Démarrer un minuteur : %@"
+          }
+        }
+      }
+    },
+    "Start from %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démarrer à %@"
           }
         }
       }
@@ -1741,6 +2461,16 @@
         }
       }
     },
+    "Suggestions show in the panel and the palette; while both are closed, as notifications.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les suggestions s’affichent dans le panneau et la palette ; quand les deux sont fermés, en notifications."
+          }
+        }
+      }
+    },
     "Switch": {
       "localizations": {
         "fr": {
@@ -1791,6 +2521,16 @@
         }
       }
     },
+    "The address and title of the tab in front in Safari, Chrome, Arc, Brave or Edge. Private windows are skipped.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’adresse et le titre de l’onglet au premier plan dans Safari, Chrome, Arc, Brave ou Edge. Les fenêtres privées sont ignorées."
+          }
+        }
+      }
+    },
     "The change couldn’t be saved.": {
       "localizations": {
         "fr": {
@@ -1807,6 +2547,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La fin doit venir après le début."
+          }
+        }
+      }
+    },
+    "The raw activity, the observed log and the suggestions you haven’t accepted are deleted from this Mac. Sessions stay.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’activité brute, le journal des observations et les suggestions non acceptées sont supprimés de ce Mac. Les sessions restent."
           }
         }
       }
@@ -1861,12 +2611,32 @@
         }
       }
     },
+    "The title of the window in front and the document it shows.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le titre de la fenêtre au premier plan et le document qu’elle affiche."
+          }
+        }
+      }
+    },
     "The update configuration is invalid.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "La configuration des mises à jour est invalide."
+          }
+        }
+      }
+    },
+    "This Mac can’t run Apple Intelligence. Choose your Ballast server to have descriptions written.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce Mac ne peut pas exécuter Apple Intelligence. Choisissez votre serveur Ballast pour faire rédiger les descriptions."
           }
         }
       }
@@ -1907,6 +2677,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heure"
+          }
+        }
+      }
+    },
+    "Time away": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Absences"
+          }
+        }
+      }
+    },
+    "Timer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuteur"
           }
         }
       }
@@ -1961,6 +2751,26 @@
         }
       }
     },
+    "Times and titles of the last 7 days’ events.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les heures et titres des événements des 7 derniers jours."
+          }
+        }
+      }
+    },
+    "Title": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titre"
+          }
+        }
+      }
+    },
     "To": {
       "localizations": {
         "fr": {
@@ -2001,12 +2811,32 @@
         }
       }
     },
+    "Tracking": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suivi"
+          }
+        }
+      }
+    },
     "Turn off to set an end time.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Désactivez pour fixer une heure de fin."
+          }
+        }
+      }
+    },
+    "Turn on Apple Intelligence in System Settings to write on this Mac. Until then, the server writes from the connected services only.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activez Apple Intelligence dans Réglages Système pour rédiger sur ce Mac. D’ici là, le serveur rédige à partir des services connectés seulement."
           }
         }
       }
@@ -2041,6 +2871,16 @@
         }
       }
     },
+    "Until tomorrow": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jusqu’à demain"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "fr": {
@@ -2057,6 +2897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Les mises à jour viennent avec les versions distribuées de Ballast pour Mac."
+          }
+        }
+      }
+    },
+    "Use this description": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser cette description"
           }
         }
       }
@@ -2091,6 +2941,26 @@
         }
       }
     },
+    "Website": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site web"
+          }
+        }
+      }
+    },
+    "Websites (%lld)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sites web (%lld)"
+          }
+        }
+      }
+    },
     "What are you working on?": {
       "localizations": {
         "fr": {
@@ -2121,12 +2991,82 @@
         }
       }
     },
+    "Which app you use and for how long.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’app que vous utilisez et pendant combien de temps."
+          }
+        }
+      }
+    },
+    "Which files change in the folders below, never their content.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les fichiers qui changent dans les dossiers ci-dessous, jamais leur contenu."
+          }
+        }
+      }
+    },
     "While a timer runs, the menu bar shows": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Pendant qu’un minuteur tourne, la barre des menus affiche"
+          }
+        }
+      }
+    },
+    "While the timer runs: keep, remove or stop then.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendant que le minuteur tourne : garder, retirer ou arrêter à ce moment-là."
+          }
+        }
+      }
+    },
+    "Window titles": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titres des fenêtres"
+          }
+        }
+      }
+    },
+    "Words in the title": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mots du titre"
+          }
+        }
+      }
+    },
+    "Work folders": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossiers de travail"
+          }
+        }
+      }
+    },
+    "Working %lld min without a timer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min de travail sans minuteur"
           }
         }
       }
@@ -2141,12 +3081,52 @@
         }
       }
     },
-    "Your commits in the folders below, grouped into sessions. Reads times and subjects.": {
+    "Writing a description…": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos commits dans les dossiers ci-dessous, regroupés en sessions. Lit les heures et les sujets."
+            "value": "Rédaction d’une description…"
+          }
+        }
+      }
+    },
+    "Written": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rédaction"
+          }
+        }
+      }
+    },
+    "Written by your Ballast server": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rédigé par votre serveur Ballast"
+          }
+        }
+      }
+    },
+    "Written on this Mac": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rédigé sur ce Mac"
+          }
+        }
+      }
+    },
+    "Your commits in the work folders that are repositories: times, branches, subjects.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos commits dans les dossiers de travail qui sont des dépôts : heures, branches, sujets."
           }
         }
       }
@@ -2157,6 +3137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vos modifications restent sur ce Mac d’ici là."
+          }
+        }
+      }
+    },
+    "Your server writes from the connected services and a condensed summary of this Mac’s activity (4,000 characters at most). Raw activity stays here.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre serveur rédige à partir des services connectés et d’un résumé condensé de l’activité de ce Mac (4 000 caractères au plus). L’activité brute reste ici."
           }
         }
       }

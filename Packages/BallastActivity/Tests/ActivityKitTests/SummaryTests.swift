@@ -1,0 +1,148 @@
+import Foundation
+import Testing
+
+@testable import ActivityKit
+
+private let utc = TimeZone(identifier: "UTC")!
+
+private func item(_ from: Double, _ to: Double, _ app: String, _ title: String) -> TimelineItem {
+    TimelineItem(start: at(from), end: at(to), kind: .focus, subject: app, detail: title)
+}
+
+@Suite struct TimelineTests {
+    @Test func glancesAreDroppedAndTheSameAppIsOneStretch() {
+        let text = Timeline.condense(
+            [
+                item(0, 10, "Xcode", "Engine.swift"),
+                item(10, 10.2, "Slack", "general"),
+                item(10.2, 30, "Xcode", "Timeline.swift"),
+                item(30.5, 32, "Xcode", "Engine.swift"),
+                TimelineItem(start: at(31), kind: .commit, subject: "ballast", detail: "Condense the timeline"),
+                TimelineItem(start: at(31), kind: .commit, subject: "ballast", detail: "Condense the timeline"),
+            ], zone: utc)
+        #expect(
+            text == """
+                13:05–13:37 Xcode: Timeline.swift · Engine.swift
+                13:36 commit in ballast: Condense the timeline
+                """)
+    }
+
+    @Test func aLongDayStaysWithinTheLimitAndKeepsCommitsAndServices() {
+        var items: [TimelineItem] = []
+        for index in 0..<400 {
+            let start = Double(index) * 2
+            items.append(item(start, start + 1, index.isMultiple(of: 2) ? "Safari" : "Notes", "Page \(index)"))
+        }
+        items.append(TimelineItem(start: at(500), kind: .commit, subject: "ballast", detail: "Ship the engine"))
+        items.append(
+            TimelineItem(start: at(600), kind: .connector("linear"), subject: "linear", detail: "ENG-142 Onboarding"))
+        let text = Timeline.condense(items, limit: 1500, zone: utc)
+        #expect(text.count <= 1500)
+        #expect(text.contains("Ship the engine") && text.contains("ENG-142 Onboarding"))
+    }
+}
+
+@Suite struct WorkThreadTests {
+    let earlier = [
+        EarlierSession(
+            entryId: UUID(), title: "Started the onboarding flow", projectId: ellie, end: at(-300),
+            hints: ThreadHints(branches: ["ellie@feat/onboarding"], repositories: ["ellie"])),
+        EarlierSession(
+            entryId: UUID(), title: "Fixed the export", projectId: ellie, end: at(-60),
+            hints: ThreadHints(repositories: ["ellie"])),
+        EarlierSession(
+            entryId: UUID(), title: "Reviewed ENG-142", projectId: UUID(), end: at(-1000),
+            hints: ThreadHints(issues: ["ENG-142"])),
+    ]
+
+    @Test func theSameBranchContinuesTheMorningsSession() {
+        let commits = [
+            ActivityEvent(
+                source: SourceID("git"), kind: .commit, start: at(0), title: "Finish onboarding",
+                hints: Hints(repository: "Ellie", branch: "feat/onboarding"))
+        ]
+        #expect(WorkThread.continued(by: ThreadHints(commits), projectId: ellie, among: earlier) == earlier[0])
+    }
+
+    @Test func anIssueInATitleTiesSessionsAcrossProjects() {
+        let page = ActivityEvent(
+            source: SourceID("browser"), kind: .focus, start: at(0), end: at(5), title: "eng-142 is not an issue",
+            url: "https://linear.app/team/issue/ENG-142/onboarding")
+        #expect(WorkThread.continued(by: ThreadHints([page]), projectId: ellie, among: earlier) == earlier[2])
+    }
+
+    @Test func theSameRepositoryAloneIsNotAThread() {
+        let hints = ThreadHints(repositories: ["ellie"])
+        #expect(WorkThread.continued(by: hints, projectId: nil, among: earlier) == nil)
+    }
+}
+
+/// A summarizer that answers what it is told and remembers what it was asked.
+private final class Fake: SessionSummarizer, @unchecked Sendable {
+    let kind: SummarizerKind
+    var unavailable: SummarizerUnavailability?
+    var fails = false
+    var asked: [SummaryRequest] = []
+
+    init(_ kind: SummarizerKind, unavailable: SummarizerUnavailability? = nil, fails: Bool = false) {
+        self.kind = kind
+        self.unavailable = unavailable
+        self.fails = fails
+    }
+
+    func unavailability() async -> SummarizerUnavailability? { unavailable }
+
+    func summarize(_ request: SummaryRequest) async throws -> SessionSummary {
+        asked.append(request)
+        if fails { throw CancellationError() }
+        return SessionSummary(title: "by \(kind.rawValue)")
+    }
+}
+
+@Suite struct SummarizerTests {
+    let request = SummaryRequest(
+        interval: DateInterval(start: at(0), end: at(60)), projectId: ellie, entryId: nil, project: "Hybird · Ellie",
+        language: "fr", local: [item(0, 60, "Xcode", "Onboarding.swift")])
+
+    @Test func byDefaultTheMacWritesWhenItCanElseTheServerWithTheTimeline() async {
+        let onDevice = Fake(.onDevice)
+        let server = Fake(.server)
+        let summary = await Summarizers(onDevice: onDevice, server: server).summarize(request, preference: nil)
+        #expect(summary?.1 == .onDevice && server.asked.isEmpty)
+
+        onDevice.unavailable = .deviceNotEligible
+        let fallback = await Summarizers(onDevice: onDevice, server: server).summarize(request, preference: nil)
+        #expect(fallback?.1 == .server)
+        #expect(server.asked.last?.local.isEmpty == false)
+    }
+
+    @Test func whenTheMacFailsTheServerWritesWithoutThisMacsTimeline() async {
+        let server = Fake(.server)
+        let summary = await Summarizers(onDevice: Fake(.onDevice, fails: true), server: server)
+            .summarize(request, preference: .onDevice)
+        #expect(summary?.1 == .server)
+        #expect(server.asked.first?.local.isEmpty == true)
+    }
+
+    @Test(arguments: [SummarizerUnavailability.signedOut, .serverNotConfigured])
+    func whenTheServerIsChosenButCantWriteTheMacWrites(_ reason: SummarizerUnavailability) async {
+        let summary = await Summarizers(onDevice: Fake(.onDevice), server: Fake(.server, unavailable: reason))
+            .summarize(request, preference: .server)
+        #expect(summary?.1 == .onDevice)
+    }
+
+    @Test func nobodyAvailableMeansNoProposal() async {
+        let summary = await Summarizers(
+            onDevice: Fake(.onDevice, unavailable: .appleIntelligenceOff), server: Fake(.server, fails: true)
+        ).summarize(request, preference: nil)
+        #expect(summary == nil)
+    }
+
+    @Test func thePromptNamesTheEarlierSessionAndTheLanguage() {
+        var request = request
+        request.earlier = EarlierSession(
+            entryId: UUID(), title: "Commencé l’onboarding", projectId: ellie, end: at(-60), hints: ThreadHints())
+        #expect(SummaryPrompt.prompt(request).contains("\"Commencé l’onboarding\""))
+        #expect(SummaryPrompt.instructions(language: "fr").contains("in French"))
+    }
+}
