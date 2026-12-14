@@ -1,17 +1,54 @@
-name: ci
+# Every pull request and every push to main: lint the workflows and scripts, test the core package, build the app
+# and check that every UI string has its French translation. Releases are in release.yml.
+name: CI
+
 on:
   push:
     branches: [main]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Workflows (actionlint)
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
+      - name: Scripts (shellcheck)
+        run: shellcheck scripts/*.sh
+
   macos:
     runs-on: macos-26
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Restore Swift packages
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/SourcePackages
+            Packages/BallastCore/.build
+            ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ hashFiles('Ballast.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Packages/BallastCore/Package.swift') }}
+          restore-keys: spm-${{ runner.os }}-
+      - name: Format (swift format)
+        run: swift format lint --strict --recursive Ballast Packages/BallastCore/Sources Packages/BallastCore/Tests
       - name: Core tests
         run: swift test --package-path Packages/BallastCore
-      - name: Format
-        run: swift format lint --recursive Ballast Packages/BallastCore/Sources Packages/BallastCore/Tests
       - name: Build the app
         run: bash scripts/build.sh
       - name: French strings
