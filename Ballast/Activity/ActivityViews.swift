@@ -47,7 +47,7 @@ private struct PromptCard: View {
             }
             HStack(spacing: 6) {
                 Button(activity.action(prompt)) { activity.accept(prompt) }
-                    .buttonStyle(.primary).disabled(project == nil)
+                    .buttonStyle(.primary)
                 Button("Not now") { activity.notNow(prompt) }.buttonStyle(.ghost)
             }
         }

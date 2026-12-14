@@ -11,7 +11,8 @@ extension SourceID {
 /// The front tab of Safari, Chrome, Arc, Brave or Edge: its address (without query or fragment) and title,
 /// through Apple Events the user allowed per browser. Read when the tab may have changed: the browser coming to
 /// the front, its window or its title changing (Accessibility, when allowed; else every 15 seconds while it is in
-/// front). Never while the user is away; private windows and excluded sites are skipped.
+/// front). Never while the user is away; excluded sites are skipped, and private windows of Chrome, Brave, Edge
+/// and Arc. Safari doesn't tell which of its windows are private: exclude Safari to keep them out.
 @MainActor
 public final class BrowserSource: ActivitySource {
     public static let id = SourceID.browser
@@ -37,6 +38,8 @@ public final class BrowserSource: ActivitySource {
     /// Browsers whose Apple Events the user allowed: asked once, again only when a script is refused.
     private var allowed: Set<String> = []
     private var reading = false
+    /// A read was asked while one was running: run one more when it ends.
+    private var readAgain = false
 
     public init(context: SourceContext) {
         exclusions = context.exclusions
@@ -81,11 +84,21 @@ public final class BrowserSource: ActivitySource {
     }
 
     private func read() {
-        guard let browser, !reading, Input.quietSeconds() < 60 else { return }
+        guard let browser, Input.quietSeconds() < 60 else { return }
+        guard !reading else {
+            readAgain = true
+            return
+        }
         let bundleID = browser.browser.bundleID
         reading = true
         Task {
-            defer { reading = false }
+            defer {
+                reading = false
+                if readAgain {
+                    readAgain = false
+                    read()
+                }
+            }
             // Never prompt from here: the user allows each browser in Settings.
             if !allowed.contains(bundleID) {
                 guard await Permissions.status(.automation(bundleID: bundleID)) == .granted else { return }

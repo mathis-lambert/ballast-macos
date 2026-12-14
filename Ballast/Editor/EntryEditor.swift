@@ -12,6 +12,8 @@ struct EntryEditorRequest: Identifiable {
     var end: Date?
     /// Saving records this suggestion as the session and settles it.
     var suggestion: Suggestion?
+    /// A new session that opens as a running timer (from `start`).
+    var running = false
 
     init(entry: TimeEntry? = nil, projectId: UUID? = nil) {
         self.entry = entry
@@ -61,7 +63,7 @@ struct EntryEditor: View {
         _start = State(initialValue: start)
         _end = State(
             initialValue: request.entry?.endedAt ?? request.end ?? min(.now, start.addingTimeInterval(3600)))
-        _running = State(initialValue: editsRunningEntry)
+        _running = State(initialValue: editsRunningEntry || (request.entry == nil && request.running))
         _billable = State(
             initialValue: request.entry?.billable ?? projectId.flatMap(model.project)?.billable ?? true)
     }
@@ -117,7 +119,7 @@ struct EntryEditor: View {
                 title: String(localized: "Billable"),
                 detail: String(localized: "Counts towards the unbilled total and the next invoice."),
                 isOn: $billable)
-            if editsRunningEntry {
+            if editsRunningEntry || request.running {
                 SwitchRow(
                     title: String(localized: "Timer running"),
                     detail: String(localized: "Turn off to set an end time."), isOn: $running)

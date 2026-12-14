@@ -71,9 +71,9 @@ off until the user turns it on (Settings › Activity), asks for its permissions
 | --- | --- | --- |
 | App in front | which app is frontmost, and for how long | none |
 | Window titles | the front window's title and document path (Accessibility) | Accessibility |
-| Browser tabs | the front tab's address (no query, fragment or credentials) and title in Safari, Chrome, Arc, Brave, Edge; private windows skipped; read when the browser comes to the front or its window or title changes (Accessibility, when allowed; else every 15 s while it is in front), never while the user is away | Automation, per browser |
+| Browser tabs | the front tab's address (no query, fragment or credentials) and title in Safari, Chrome, Arc, Brave, Edge; private windows skipped in Chrome, Brave, Edge and Arc (Safari's scripting doesn't say which windows are private: exclude Safari to keep them out); read when the browser comes to the front or its window or title changes (Accessibility, when allowed; else every 15 s while it is in front), never while the user is away | Automation, per browser |
 | Work folders | which files change in the folders the user adds (FSEvents), never their content | none |
-| Commits | the user's commits (`user.email`) in work folders that are git repositories; git runs only when the refs moved | none |
+| Commits | the user's commits (`user.email`) in the work folders' git repositories (the folder itself, or repositories up to two levels inside it, tools' folders skipped); git runs only when the refs moved | none |
 | Calendar | times and titles of the last 7 days' timed events, read when the calendar changes and when a meeting ends | Calendars |
 | Time away | seconds since the last input event, screen lock, sleep | none |
 
@@ -100,7 +100,8 @@ events"); clearing it also deletes the raw events and the pending suggestions.
   work began ("Activity in Hybird · Ellie since 14:05 — Start from 14:05"). Attribution, first match wins: a path in
   a work folder linked to a project, a repository named like that folder, a user rule (app, site or words in the
   title), a linked folder's name as a word in the window title.
-- **Untracked**: 45 minutes of work (configurable, or off) without a timer: "Working 45 min without a timer".
+- **Untracked**: 45 minutes of work (configurable, or off) without a timer: "Working 45 min without a timer". Its
+  Start uses the project with the most evidence, else opens the session form on a timer running since then.
 - **Idle** while a timer runs (time away ≥ 10 minutes, configurable): keep, remove the time away, or stop then.
 - **Long timer** (off by default): across the working-day boundary, or longer than four hours and twice the median.
 - "Not now" holds a project back for two hours; a stopped timer holds proposals for thirty minutes.
@@ -115,10 +116,13 @@ show in the panel and the palette, and as notifications (with Start / Not now) w
 
 When a timer of five minutes or more stops (and the setting is on), `ActivityCenter` fetches the last 7 days' local
 events (one read), the connected services' events during the session (`GET /api/v1/activity/events`) and the earlier
-sessions; `SummaryRequest(session:…)` in ActivityKit builds the rest: the session's timeline, each earlier session's
-thread hints (issues, branches off the trunk, repositories by name, folders, normalised alike for local and remote
-events) and, through `WorkThread.continued`, the one this session continues. The proposal shows under the timer with its sources
-and a "Continues …" chip: Accept renames the session, Edit opens the form, Skip drops it. It never blocks.
+sessions. It asks for every service event of the session, not the project's: the server narrows by its web rules,
+so `SummaryRequest.events(_:for:)` applies its fallback here (the events attributed to the project, else those
+attributed to none). `SummaryRequest(session:…)` in ActivityKit builds the rest: the session's timeline, each
+earlier session's thread hints (issues, branches off the trunk, repositories by name, folders, normalised alike for
+local and remote events) and, through `WorkThread.continued`, the one this session continues. The proposal shows
+under the timer with its sources and a "Continues …" chip: Accept renames the session, Edit opens the form, Skip
+drops it. It never blocks.
 
 Two `SessionSummarizer`s, chosen in Settings › Suggestions (default: on this Mac when Apple Intelligence is
 available, else the server):

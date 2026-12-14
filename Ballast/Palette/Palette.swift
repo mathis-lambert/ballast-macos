@@ -309,8 +309,7 @@ final class PaletteController {
                     actions: [
                         PaletteAction(id: "start", title: activity.action(prompt), symbol: "play.fill") {
                             [unowned self] in
-                            activity.accept(prompt)
-                            close()
+                            if activity.accept(prompt) { close() }
                         },
                         PaletteAction(id: "notNow", title: String(localized: "Not now"), symbol: "xmark", key: .delete)
                         {

@@ -258,6 +258,31 @@ public actor Repositories {
     }
 }
 
+/// Finds the git repositories of a work folder: the folder itself, or folders up to two levels down ("~/Code"
+/// holding "hybird-api" and "clients/ellie"). Tools' folders (`node_modules`, builds) and hidden ones are skipped,
+/// and nothing inside a repository is searched further.
+public enum RepositoryFinder {
+    public static func repositories(in folder: WorkFolder, depth: Int = 2) -> [String] {
+        let manager = FileManager.default
+        func isRepository(_ path: String) -> Bool {
+            manager.fileExists(atPath: URL(fileURLWithPath: path).appending(path: ".git").path)
+        }
+        func search(_ path: String, level: Int) -> [String] {
+            if isRepository(path) { return [path] }
+            guard level < depth, let names = try? manager.contentsOfDirectory(atPath: path) else { return [] }
+            return names.sorted().flatMap { name -> [String] in
+                let child = URL(fileURLWithPath: path).appending(path: name).path
+                var isFolder: ObjCBool = false
+                guard !name.hasPrefix("."), !folder.ignores(child),
+                    manager.fileExists(atPath: child, isDirectory: &isFolder), isFolder.boolValue
+                else { return [] }
+                return search(child, level: level + 1)
+            }
+        }
+        return search(folder.path, level: 0)
+    }
+}
+
 extension FocusRecorder {
     /// When the stretch in front will have lasted `cut`: the next tick worth running.
     public var nextCut: Date? { current.map { $0.since.addingTimeInterval(cut) } }

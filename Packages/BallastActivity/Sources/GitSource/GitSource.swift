@@ -7,15 +7,25 @@ extension SourceID {
     public static let git = SourceID("git")
 }
 
-/// Your commits (the repository's `user.email`) in the work folders that are git repositories: hash, time,
-/// branch and subject, never the diff. Every ten minutes it looks at when the repository's refs last moved, and
-/// runs git only when they did, for what is new since the last read (remembered across launches).
+/// Your commits (the repository's `user.email`) in the work folders' git repositories (a folder itself, or
+/// repositories up to two levels inside it, found when the source starts, so again when folders change): hash,
+/// time, branch and subject, never the diff. Every ten minutes it looks at when each repository's refs last
+/// moved, and runs git only when they did, for what is new since the last read (remembered across launches).
 @MainActor
 public final class GitSource: ActivitySource {
     public static let id = SourceID.git
     public static let permissions: [Permission] = []
 
-    private let repositories: [WorkFolder]
+    /// A repository and the work folder it is in (whose project it belongs to).
+    struct Repository: Sendable {
+        var path: String
+        var folder: WorkFolder
+        var name: String { URL(fileURLWithPath: path).lastPathComponent }
+    }
+
+    private let folders: [WorkFolder]
+    /// Found off the main actor at the first read.
+    private var repositories: [Repository]?
     /// The newest commit read, per repository: the next read starts there.
     private var since: [String: Date]
     /// When each repository's refs last moved, at the last read.
@@ -25,9 +35,7 @@ public final class GitSource: ActivitySource {
     private static let sinceKey = "activity.git.since"
 
     public init(context: SourceContext) {
-        repositories = context.folders.filter {
-            FileManager.default.fileExists(atPath: URL(fileURLWithPath: $0.path).appending(path: ".git").path)
-        }
+        folders = context.folders
         let saved = UserDefaults.standard.dictionary(forKey: Self.sinceKey) as? [String: Double] ?? [:]
         since = saved.mapValues { Date(timeIntervalSince1970: $0) }
     }
@@ -38,6 +46,8 @@ public final class GitSource: ActivitySource {
                 guard let self, reading == nil else { return }
                 reading = Task {
                     let oldest = Date.now.addingTimeInterval(-ActivityEngine.lookback)
+                    if self.repositories == nil { self.repositories = await Self.discover(in: folders) }
+                    let repositories = self.repositories ?? []
                     for repository in repositories {
                         let refs = await Self.lastMove(of: repository)
                         guard refs == nil || refs != moved[repository.path] else { continue }
@@ -62,9 +72,20 @@ public final class GitSource: ActivitySource {
         reading?.cancel()
     }
 
+    nonisolated static func discover(in folders: [WorkFolder]) async -> [Repository] {
+        await Task.detached(priority: .utility) {
+            var seen = Set<String>()
+            return folders.flatMap { folder in
+                RepositoryFinder.repositories(in: folder).compactMap { path in
+                    seen.insert(path).inserted ? Repository(path: path, folder: folder) : nil
+                }
+            }
+        }.value
+    }
+
     /// When the repository's refs last moved (a commit, a fetch, a branch): its HEAD log, packed refs and branch
     /// folder. Nil when none can be read (a worktree): read every time then.
-    nonisolated static func lastMove(of repository: WorkFolder) async -> Date? {
+    nonisolated static func lastMove(of repository: Repository) async -> Date? {
         await Task.detached(priority: .utility) {
             let git = URL(fileURLWithPath: repository.path).appending(path: ".git")
             return ["logs/HEAD", "packed-refs", "refs/heads", "FETCH_HEAD"].compactMap { file in
@@ -77,7 +98,7 @@ public final class GitSource: ActivitySource {
     /// The repository's `user.email`, read once per path.
     nonisolated private static let emails = EmailCache()
 
-    nonisolated static func commits(in repository: WorkFolder, since: Date) async -> [ActivityEvent] {
+    nonisolated static func commits(in repository: Repository, since: Date) async -> [ActivityEvent] {
         await Task.detached(priority: .utility) {
             let path = repository.path
             let email = emails.email(for: path) {
@@ -99,7 +120,8 @@ public final class GitSource: ActivitySource {
                     path: path,
                     hints: Hints(
                         repository: repository.name, branch: branch,
-                        issue: HintReader.issue(in: branch) ?? HintReader.issue(in: subject), folder: repository.name),
+                        issue: HintReader.issue(in: branch) ?? HintReader.issue(in: subject),
+                        folder: repository.folder.name),
                     key: "git:\(hash)", occurrence: Occurrence(scope: "git", id: hash))
             }
         }.value

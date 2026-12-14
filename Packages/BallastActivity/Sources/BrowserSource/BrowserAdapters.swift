@@ -1,20 +1,24 @@
 import Foundation
 
 /// How to ask one browser for its front tab: Safari's dictionary, or Chromium's (Chrome, Brave, Edge, and Arc
-/// without window modes). Adding a browser is adding one line to `all`.
+/// with its own private-window flag). Adding a browser is adding one line to `all`.
 struct Browser: Sendable, Hashable {
     let bundleID: String
     /// "current tab" (Safari) or "active tab" (Chromium).
     var tab = "active tab"
     /// "name" (Safari) or "title" (Chromium).
     var title = "title"
-    /// Whether its windows have an incognito mode to skip.
-    var skipsIncognito = true
+    /// The condition that makes the front window private, as the browser's dictionary says it; nil when the
+    /// browser doesn't tell (Safari).
+    var isPrivate: String? = "mode of front window is \"incognito\""
 
     static let all = [
-        Browser(bundleID: "com.apple.Safari", tab: "current tab", title: "name", skipsIncognito: false),
+        // Safari's scripting doesn't say which windows are private: their tabs can't be told apart.
+        Browser(bundleID: "com.apple.Safari", tab: "current tab", title: "name", isPrivate: nil),
         Browser(bundleID: "com.google.Chrome"),
-        Browser(bundleID: "company.thebrowser.Browser", skipsIncognito: false),
+        // Arc has no window modes but flags its private windows; a version without the flag errors out, and
+        // nothing is read from it then.
+        Browser(bundleID: "company.thebrowser.Browser", isPrivate: "incognito of front window"),
         Browser(bundleID: "com.brave.Browser"),
         Browser(bundleID: "com.microsoft.edgemac"),
     ]
@@ -26,7 +30,7 @@ struct Browser: Sendable, Hashable {
         with timeout of 2 seconds
         tell application id "\(bundleID)"
             if (count of windows) is 0 then return ""
-            \(skipsIncognito ? "if mode of front window is \"incognito\" then return \"\"" : "")
+            \(isPrivate.map { "if \($0) then return \"\"" } ?? "")
             set theTab to \(tab) of front window
             return (URL of theTab) & linefeed & (\(title) of theTab)
         end tell

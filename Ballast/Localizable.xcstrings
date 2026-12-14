@@ -361,12 +361,12 @@
         }
       }
     },
-    "Activity in a folder linked to a project proposes its timer. Folders that are git repositories also give their commits.": {
+    "Activity in a folder linked to a project proposes its timer. Git repositories in these folders, up to two levels inside, also give their commits.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une activité dans un dossier lié à un projet propose son minuteur. Les dossiers qui sont des dépôts git donnent aussi leurs commits."
+            "value": "Une activité dans un dossier lié à un projet propose son minuteur. Les dépôts git de ces dossiers, jusqu’à deux niveaux à l’intérieur, donnent aussi leurs commits."
           }
         }
       }
@@ -2521,12 +2521,12 @@
         }
       }
     },
-    "The address and title of the tab in front in Safari, Chrome, Arc, Brave or Edge. Private windows are skipped.": {
+    "The address and title of the tab in front in Safari, Chrome, Arc, Brave or Edge. Private windows are skipped, except in Safari, which doesn’t say which are private: exclude Safari to keep them out.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’adresse et le titre de l’onglet au premier plan dans Safari, Chrome, Arc, Brave ou Edge. Les fenêtres privées sont ignorées."
+            "value": "L’adresse et le titre de l’onglet au premier plan dans Safari, Chrome, Arc, Brave ou Edge. Les fenêtres privées sont ignorées, sauf dans Safari, qui ne dit pas lesquelles le sont : excluez Safari pour les tenir à l’écart."
           }
         }
       }
@@ -3121,12 +3121,12 @@
         }
       }
     },
-    "Your commits in the work folders that are repositories: times, branches, subjects.": {
+    "Your commits in the work folders’ git repositories, up to two levels inside: times, branches, subjects.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos commits dans les dossiers de travail qui sont des dépôts : heures, branches, sujets."
+            "value": "Vos commits dans les dépôts git des dossiers de travail, jusqu’à deux niveaux à l’intérieur : heures, branches, sujets."
           }
         }
       }

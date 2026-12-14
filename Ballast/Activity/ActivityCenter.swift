@@ -266,10 +266,20 @@ final class ActivityCenter {
         String(localized: "Start from \(Display.time(prompt.proposal.since, zone: model.timeZone))")
     }
 
-    func accept(_ prompt: ActivityPrompt) {
-        guard let projectId = project(of: prompt) else { return }
+    /// Starts the timer from when the work began. With no project to infer, opens the session form on a timer
+    /// running since then, to pick one; returns false then (the form is open).
+    @discardableResult
+    func accept(_ prompt: ActivityPrompt) -> Bool {
         clearPrompts()
+        guard let projectId = project(of: prompt) else {
+            var request = EntryEditorRequest()
+            request.start = prompt.proposal.since
+            request.running = true
+            model.present.editor(request)
+            return false
+        }
         model.start(projectId: projectId, at: prompt.proposal.since, announce: !panelVisible)
+        return true
     }
 
     func notNow(_ prompt: ActivityPrompt) {
@@ -408,9 +418,8 @@ final class ActivityCenter {
         let lookback = DateInterval(start: entry.startedAt.addingTimeInterval(-ActivityEngine.lookback), end: end)
         let events = (try? store.events(in: lookback)) ?? []
         let local = events.filter { $0.end >= entry.startedAt && $0.start < end }
-        let remote =
-            (try? await model.api?.activityEvents(
-                in: DateInterval(start: entry.startedAt, end: end), projectId: entry.projectId)) ?? []
+        // Every service event of the session: the project's are picked here, rules or not.
+        let remote = (try? await model.api?.activityEvents(in: DateInterval(start: entry.startedAt, end: end))) ?? []
         let earlier = ((try? model.store.entries(in: DateInterval(start: lookback.start, end: entry.startedAt))) ?? [])
             .filter { $0.id != entry.id }.suffix(30)
         let request = SummaryRequest(

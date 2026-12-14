@@ -57,11 +57,13 @@ public struct SummaryRequest: Sendable {
 
 extension SummaryRequest {
     /// The request for a session that stopped at `end`: what this Mac and the connected services recorded during
-    /// it, and the earlier session it most likely continues among `earlier` (by the hints of both).
+    /// it, and the earlier session it most likely continues among `earlier` (by the hints of both). `remote` is
+    /// every service event of the session; only the project's are kept (see `events(_:for:)`).
     public init(
         session entry: TimeEntry, end: Date, project: String, language: String, local: [ActivityEvent],
         remote: [ConnectorEvent], earlier: [EarlierSession], zone: TimeZone
     ) {
+        let remote = Self.events(remote, for: entry.projectId)
         var hints = ThreadHints(local)
         hints.formUnion(ThreadHints(remote))
         self.init(
@@ -71,6 +73,15 @@ extension SummaryRequest {
             earlier: WorkThread.continued(
                 by: hints, projectId: entry.projectId, among: earlier.filter { $0.entryId != entry.id }),
             zone: zone)
+    }
+}
+
+extension SummaryRequest {
+    /// The service events that belong to a project's session, as the server decides: those its rules attribute to
+    /// the project, else, when none is, those attributed to no project (work the rules don't place).
+    public static func events(_ events: [ConnectorEvent], for projectId: UUID) -> [ConnectorEvent] {
+        let attributed = events.filter { $0.projectId == projectId }
+        return attributed.isEmpty ? events.filter { $0.projectId == nil } : attributed
     }
 }
 
