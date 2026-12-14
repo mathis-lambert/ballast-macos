@@ -1,4 +1,4 @@
-# Every pull request and every push to main: lint the workflows and scripts, test the core package, build the app
+# Every pull request and every push to main: lint the workflows and scripts, test the packages, build the app
 # and check that every UI string has its French translation. Releases are in release.yml.
 name: CI
 
@@ -42,13 +42,16 @@ jobs:
           path: |
             build/SourcePackages
             Packages/BallastCore/.build
+            Packages/BallastActivity/.build
             ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ hashFiles('Ballast.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Packages/BallastCore/Package.swift') }}
+          key: spm-${{ runner.os }}-${{ hashFiles('Ballast.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Packages/*/Package.swift') }}
           restore-keys: spm-${{ runner.os }}-
       - name: Format (swift format)
-        run: swift format lint --strict --recursive Ballast Packages/BallastCore/Sources Packages/BallastCore/Tests
+        run: swift format lint --strict --recursive Ballast Packages/*/Sources Packages/*/Tests Packages/*/Package.swift
       - name: Core tests
         run: swift test --package-path Packages/BallastCore
+      - name: Activity tests
+        run: swift test --package-path Packages/BallastActivity
       - name: Build the app
         run: bash scripts/build.sh
       - name: French strings
