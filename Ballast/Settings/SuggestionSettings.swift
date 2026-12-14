@@ -169,8 +169,12 @@ private struct ConnectorRow: View {
             }
             .font(.subheadline)
         } label: {
-            Text(connector.name)
-            if let account = connector.account { Text(account) }
+            Label {
+                Text(connector.name)
+                if let account = connector.account { Text(account) }
+            } icon: {
+                ConnectorLogo(provider: connector.id, size: 16).foregroundStyle(.secondary)
+            }
         }
     }
 
