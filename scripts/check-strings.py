@@ -17,8 +17,10 @@ objects = glob.glob(
 if not objects:
     sys.exit("No build found: run scripts/build.sh first.")
 
+# The latest build (Debug and Release leave their own folders).
+latest = max(objects, key=os.path.getmtime)
 keys = set()
-for path in glob.glob(os.path.join(objects[0], "*.stringsdata")):
+for path in glob.glob(os.path.join(latest, "*.stringsdata")):
     for table, items in json.load(open(path)).get("tables", {}).items():
         if table == "Localizable":
             keys.update(item["key"] for item in items)
