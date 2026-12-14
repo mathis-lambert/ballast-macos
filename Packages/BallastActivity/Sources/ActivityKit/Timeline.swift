@@ -117,7 +117,10 @@ public enum Timeline {
         init(item: TimelineItem, details: [String], zone: TimeZone) {
             self.item = item
             weight = item.end.timeIntervalSince(item.start)
-            let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: zone)
+            // Model-facing: always 24-hour "13:05", whatever this Mac's region formats.
+            let style = Date.VerbatimFormatStyle(
+                format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)",
+                timeZone: zone, calendar: Calendar(identifier: .gregorian))
             let when =
                 item.end > item.start
                 ? "\(item.start.formatted(style))–\(item.end.formatted(style))" : item.start.formatted(style)
