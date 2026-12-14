@@ -20,19 +20,24 @@ import Testing
     @Test func aFileBelongsToItsFolderNotToOneWithTheSamePrefix() {
         let file = ActivityEvent(
             source: SourceID("x"), kind: .edit, start: t0, path: "/Users/me/Code/hybird-api/src/main.ts")
-        #expect(attribution.target(for: file)?.projectId == api)
+        #expect(attribution.target(for: file) == .project(api))
     }
 
     @Test func repositoriesRulesAndTitlesAttributeInThatOrder() {
         var commit = ActivityEvent(source: SourceID("x"), kind: .commit, start: t0)
         commit.hints.repository = "mathis/hybird-api"
-        #expect(attribution.target(for: commit)?.projectId == api)
-        #expect(attribution.target(for: focus(0, 1, app: "com.figma.Desktop", title: "hybird"))?.projectId == design)
+        #expect(attribution.target(for: commit) == .project(api))
+        #expect(attribution.target(for: focus(0, 1, app: "com.figma.Desktop", title: "hybird")) == .project(design))
         var page = focus(0, 1, app: "com.apple.Safari")
         page.url = "https://hybird.atlassian.net/browse/ELL-3"
-        #expect(attribution.target(for: page)?.projectId == ellie)
-        #expect(attribution.target(for: focus(0, 1, title: "main.ts — hybird-api"))?.projectId == api)
+        #expect(attribution.target(for: page) == .project(ellie))
+        #expect(attribution.target(for: focus(0, 1, title: "main.ts — hybird-api")) == .project(api))
         #expect(attribution.target(for: focus(0, 1, title: "hybirdish notes")) == nil)
+    }
+
+    struct Stored: Codable {
+        @Lossy var folders: [WorkFolder]
+        @Lossy var rules: [AttributionRule]
     }
 
     @Test func earlierPreferencesLinkingAProjectReadAsProjectTargets() throws {
@@ -42,10 +47,6 @@ import Testing
               "rules": [{ "id": "\#(UUID().uuidString)", "match": "domain", "pattern": "hybird.atlassian.net",
                           "projectId": "\#(design.uuidString)" }] }
             """#
-        struct Stored: Codable {
-            var folders: [WorkFolder]
-            var rules: [AttributionRule]
-        }
         let stored = try JSONDecoder().decode(Stored.self, from: Data(old.utf8))
         #expect(stored.folders.map(\.target) == [.project(ellie), nil])
         #expect(stored.rules.map(\.target) == [.project(design)])
@@ -54,6 +55,49 @@ import Testing
         next.folders[1].target = .client(api)
         let again = try JSONDecoder().decode(Stored.self, from: JSONEncoder().encode(next))
         #expect(again.folders.map(\.target) == [.project(ellie), .client(api)] && again.rules == stored.rules)
+    }
+
+    @Test func whatIsSavedStillReadsInABuildThatKnowsOnlyProjects() throws {
+        // The shape of the earlier build's folders and rules: a required project on a rule.
+        struct EarlierFolder: Decodable {
+            var path: String
+            var projectId: UUID?
+        }
+        struct EarlierRule: Decodable {
+            var id: UUID
+            var pattern: String
+            var projectId: UUID
+        }
+        let folders = [WorkFolder(path: "/a", target: .project(ellie)), WorkFolder(path: "/b", target: .client(api))]
+        let earlier = try JSONDecoder().decode([EarlierFolder].self, from: JSONEncoder().encode(folders))
+        #expect(earlier.map(\.projectId) == [ellie, nil])
+        let rule = AttributionRule(match: .app, pattern: "com.figma.Desktop", target: .project(design))
+        #expect(try JSONDecoder().decode(EarlierRule.self, from: JSONEncoder().encode(rule)).projectId == design)
+    }
+
+    @Test func aMalformedFolderOrRuleIsDroppedAloneAndAMissingListIsEmpty() throws {
+        let json = #"""
+            { "folders": [{ "path": "/a", "projectId": "not-a-uuid" }, { "path": "/b", "clientId": "\#(api.uuidString)" },
+                          { "nopath": true }],
+              "rules": [{ "id": "\#(UUID().uuidString)", "match": "domain", "pattern": "x.com" },
+                        { "id": "\#(UUID().uuidString)", "match": "teleport", "pattern": "x", "projectId": "\#(ellie.uuidString)" },
+                        { "id": "\#(UUID().uuidString)", "match": "app", "pattern": "y", "clientId": "\#(api.uuidString)" }] }
+            """#
+        let stored = try JSONDecoder().decode(Stored.self, from: Data(json.utf8))
+        #expect(stored.folders.map(\.path) == ["/b"] && stored.folders.first?.target == .client(api))
+        #expect(stored.rules.map(\.pattern) == ["y"] && stored.rules.first?.target == .client(api))
+        #expect(try JSONDecoder().decode(Stored.self, from: Data("{}".utf8)).folders.isEmpty)
+    }
+
+    @Test func anUnlinkedFolderInsideALinkedOneTakesItsTarget() {
+        let client = UUID()
+        let attribution = Attribution(folders: [
+            WorkFolder(path: "/Users/me/Code/hybird", target: .client(client)),
+            WorkFolder(path: "/Users/me/Code/hybird/scratch"),
+        ])
+        let place = attribution.place(of: "/Users/me/Code/hybird/scratch/notes.md")
+        #expect(place?.folder.name == "scratch" && place?.target == .client(client))
+        #expect(attribution.place(of: "/Users/me/Code/other/x") == nil)
     }
 
     @Test func theInnermostLinkedFolderWinsWhateverItTargets() {
@@ -71,20 +115,21 @@ import Testing
         #expect(attribution.target(for: file("ellie/vendor/lib.js")) == .client(client))
     }
 
-    @Test func commitsOnAWholeClientNarrowToOneOfItsProjects() {
-        let client = UUID()
-        let folder = WorkFolder(path: "/Users/me/Code/hybird", target: .client(client))
-        let commit = ActivityEvent(
-            source: SourceID("git"), kind: .commit, start: at(0), title: "Fix the Ellie export",
-            path: folder.path, hints: Hints(repository: "hybird"))
-        var asked: [UUID?] = []
+    @Test func commitsOnAWholeClientGoToTheProjectTheyNameElseTheClientsUsualOne() {
+        let folder = WorkFolder(path: "/Users/me/Code/hybird", target: .client(hybirdClient))
+        func commit(_ minute: Double, _ subject: String) -> ActivityEvent {
+            ActivityEvent(
+                source: SourceID("git"), kind: .commit, start: at(minute), title: subject, path: folder.path,
+                hints: Hints(repository: "hybird"), occurrence: Occurrence(scope: "git", id: subject))
+        }
+        let recent = [TimeEntry(projectId: ellie, startedAt: at(-600))]
+        let catalog = ProjectCatalog(projects: catalog.projects, clients: catalog.clients, recent: recent)
         let found = Review.uncovered(
-            [commit], entries: [], attribution: Attribution(folders: [folder]), now: at(60),
-            guess: { title, within in
-                asked.append(within)
-                return title.contains("Ellie") ? ellie : nil
-            })
-        #expect(found.first?.projectId == ellie && asked == [client])
+            [commit(0, "Backfill the pipeline"), commit(500, "Fix a typo")], entries: [],
+            attribution: Attribution(folders: [folder]), catalog: catalog, now: at(900))
+        #expect(found.map(\.projectId) == [pipeline, ellie])
+        // The same client starts the same project.
+        #expect(catalog.project(for: .client(hybirdClient)) == ellie)
     }
 
     @Test func excludedAppsAndBankLikeSitesAreDropped() {
@@ -154,7 +199,7 @@ import Testing
                 occurrence: Occurrence(scope: "git", id: "h\(Int(minute))"))
         }
         let found = Review.uncovered(
-            commits, entries: [], attribution: Attribution(folders: [hybird]), now: at(400), guess: { _, _ in nil })
+            commits, entries: [], attribution: Attribution(folders: [hybird]), catalog: catalog, now: at(400))
         #expect(found.count == 2)
         #expect(found[0].interval == DateInterval(start: at(-30), end: at(70)))
         #expect(found[0].key == "git:h0…h70:\(Int(at(-30).timeIntervalSince1970))")
@@ -174,12 +219,11 @@ import Testing
             source: SourceID("calendar"), kind: .meeting, start: at(80), end: at(120), title: "  Review  ",
             occurrence: Occurrence(scope: "cal", id: "C"))
         let found = Review.uncovered(
-            [meeting, brief, running], entries: [], attribution: Attribution(), now: at(90),
-            guess: { title, _ in title.contains("Ellie") ? ellie : nil })
+            [meeting, brief, running], entries: [], attribution: Attribution(), catalog: catalog, now: at(90))
         #expect(found.map(\.key) == ["cal:ABC:\(Int(at(0).timeIntervalSince1970))"])
         #expect(found.first?.projectId == ellie)
         let later = Review.uncovered(
-            [running], entries: [], attribution: Attribution(), now: at(130), guess: { _, _ in nil })
+            [running], entries: [], attribution: Attribution(), catalog: catalog, now: at(130))
         #expect(later.map(\.title) == ["Review"])
     }
 

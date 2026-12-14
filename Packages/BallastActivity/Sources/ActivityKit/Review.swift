@@ -28,12 +28,12 @@ public enum Review {
     /// A meeting worth reviewing: timed, at least this long, and over.
     public static let shortestMeeting: TimeInterval = 15 * 60
 
-    /// Calendar events and commit sessions of `events`, minus the time `entries` cover. `guess` names a project
-    /// from an event's title, among a client's projects when one is given: commits attributed to a whole client
-    /// narrow to that client's projects.
+    /// Calendar events and commit sessions of `events`, minus the time `entries` cover. A meeting's project is the
+    /// one its title names; commits attributed to a whole client go to the client's project their subject names,
+    /// else its usual one (`ProjectCatalog`).
     public static func uncovered(
-        _ events: [ActivityEvent], entries: [TimeEntry], attribution: Attribution, now: Date = .now,
-        guess: (_ title: String, _ client: UUID?) -> UUID?
+        _ events: [ActivityEvent], entries: [TimeEntry], attribution: Attribution, catalog: ProjectCatalog,
+        now: Date = .now
     ) -> [Uncovered] {
         var found: [Uncovered] = []
         for meeting in events
@@ -43,7 +43,7 @@ public enum Review {
                 found.append(
                     Uncovered(
                         source: meeting.source, key: "\(reference(meeting)):\(seconds(gap.start))", interval: gap,
-                        projectId: guess(title, nil), title: title, count: 1, place: nil))
+                        projectId: catalog.project(named: title, client: nil), title: title, count: 1, place: nil))
             }
         }
         let commits = events.filter { $0.kind == .commit }
@@ -55,7 +55,7 @@ public enum Review {
                 let project: UUID? =
                     switch attribution.target(for: first) {
                     case .project(let id): id
-                    case .client(let id): guess(first.title ?? "", id)
+                    case .client(let id): catalog.project(named: first.title ?? "", client: id)
                     case nil: nil
                     }
                 for gap in uncovered(session.interval, by: entries, now: now) {

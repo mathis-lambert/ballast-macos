@@ -25,7 +25,8 @@ public final class WorkFolderSource: ActivitySource {
     private let interval: TimeInterval = 60
 
     public init(context: SourceContext) {
-        folders = context.folders
+        // Innermost first: a change is batched with the innermost folder it is in, the place attribution reads.
+        folders = context.folders.innermostFirst
     }
 
     public func start() -> AsyncStream<ActivityEvent> {
@@ -69,7 +70,7 @@ public final class WorkFolderSource: ActivitySource {
 
     private func changed(_ paths: [String]) {
         for path in paths {
-            guard let folder = folders.folder(containing: path), !folder.ignores(path) else { continue }
+            guard let folder = folders.place(of: path)?.folder, !folder.ignores(path) else { continue }
             pending[folder.path, default: []].append(path)
         }
         for folder in folders where pending[folder.path] != nil && flush[folder.path] == nil {

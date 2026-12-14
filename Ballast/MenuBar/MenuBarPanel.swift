@@ -211,12 +211,12 @@ struct SwitchMenu: View {
     let model: AppModel
     var body: some View {
         let running = model.running?.projectId
-        let byClient = Dictionary(grouping: model.activeProjects.filter { $0.id != running }, by: \.clientId)
-        let clients = byClient.keys.sorted { (model.client($0)?.name ?? "") < (model.client($1)?.name ?? "") }
+        let groups = model.projectsByClient.map { ($0.client, $0.projects.filter { $0.id != running }) }
+            .filter { !$0.1.isEmpty }
         Menu {
-            ForEach(clients, id: \.self) { clientId in
-                Section(model.client(clientId)?.name ?? "") {
-                    ForEach(byClient[clientId]!.sorted { $0.name < $1.name }) { project in
+            ForEach(groups, id: \.0.id) { client, projects in
+                Section(client.name) {
+                    ForEach(projects) { project in
                         Button(project.name) { model.start(projectId: project.id) }
                     }
                 }

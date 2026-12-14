@@ -365,6 +365,10 @@ struct TargetMenu: View {
     let select: (Target?) -> Void
 
     var body: some View {
+        let groups = model.projectsByClient
+        let listed = groups.contains { group in
+            selection == .client(group.client.id) || group.projects.contains { selection == .project($0.id) }
+        }
         // The menu lists the choices with a check on the current one; its button names the target in full.
         Menu {
             Picker("Link to", selection: Binding(get: { selection }, set: { select($0) })) {
@@ -378,7 +382,7 @@ struct TargetMenu: View {
                     }
                 }
                 // A target no longer listed (an archived project, a client without active projects) still shows.
-                if let selection, !listed(selection) { Text(model.label(selection)).tag(Optional(selection)) }
+                if let selection, !listed { Text(model.label(selection)).tag(Optional(selection)) }
             }
             .pickerStyle(.inline)
             .labelsHidden()
@@ -393,24 +397,11 @@ struct TargetMenu: View {
     /// "Hybird (whole client)", "Hybird · Ellie", "Not linked".
     private var title: String {
         switch selection {
-        case .client: String(localized: "\(model.label(selection)) (whole client)")
+        case .client(let id):
+            model.client(id) == nil
+                ? model.label(selection) : String(localized: "\(model.label(selection)) (whole client)")
         case .project: model.label(selection)
         case nil: String(localized: "Not linked")
-        }
-    }
-
-    private var groups: [(client: Client, projects: [Project])] {
-        let projects = model.activeProjects
-        return model.clients.compactMap { client in
-            let own = projects.filter { $0.clientId == client.id }.sorted { $0.name < $1.name }
-            return own.isEmpty ? nil : (client, own)
-        }
-        .sorted { $0.client.name.localizedCaseInsensitiveCompare($1.client.name) == .orderedAscending }
-    }
-
-    private func listed(_ target: Target) -> Bool {
-        groups.contains { group in
-            target == .client(group.client.id) || group.projects.contains { target == .project($0.id) }
         }
     }
 }

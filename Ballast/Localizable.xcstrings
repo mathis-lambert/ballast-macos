@@ -2901,6 +2901,16 @@
         }
       }
     },
+    "Unknown client": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client inconnu"
+          }
+        }
+      }
+    },
     "Unknown project": {
       "localizations": {
         "fr": {
