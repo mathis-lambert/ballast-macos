@@ -1,4 +1,5 @@
 import ActivityKit
+import AppKit
 import BallastCore
 import SwiftUI
 
@@ -98,8 +99,13 @@ private struct DescribeCard: View {
                 if !summary.sources.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(summary.sources.prefix(3).enumerated()), id: \.offset) { _, source in
-                            Text(verbatim: "\(activity.providerName(source.provider)) · \(source.title)")
-                                .font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                            Label {
+                                Text(verbatim: source.title).lineLimit(1)
+                            } icon: {
+                                ConnectorLogo(provider: source.provider)
+                            }
+                            .help(activity.providerName(source.provider))
+                            .font(.caption).foregroundStyle(.tertiary)
                         }
                     }
                 }
@@ -131,5 +137,20 @@ private struct PausedRow: View {
             Button("Resume") { activity.pause(for: nil) }.buttonStyle(.ghost).font(.caption)
         }
         .padding(.horizontal, 4)
+    }
+}
+
+/// A connected service's mark in the text colour (template images in Assets, Connectors/), or a generic
+/// plug for a service this version has no mark for.
+struct ConnectorLogo: View {
+    let provider: String
+    var size: CGFloat = 12
+
+    var body: some View {
+        if NSImage(named: "Connectors/\(provider)") != nil {
+            Image("Connectors/\(provider)").resizable().scaledToFit().frame(width: size, height: size)
+        } else {
+            Image(systemName: "powerplug")
+        }
     }
 }
