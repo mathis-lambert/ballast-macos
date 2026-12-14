@@ -71,16 +71,25 @@ off until the user turns it on (Settings › Activity), asks for its permissions
 | --- | --- | --- |
 | App in front | which app is frontmost, and for how long | none |
 | Window titles | the front window's title and document path (Accessibility) | Accessibility |
-| Browser tabs | the front tab's address (no query, fragment or credentials) and title in Safari, Chrome, Arc, Brave, Edge; private windows skipped; polled every 15 s while a browser is in front | Automation, per browser |
+| Browser tabs | the front tab's address (no query, fragment or credentials) and title in Safari, Chrome, Arc, Brave, Edge; private windows skipped; read when the browser comes to the front or its window or title changes (Accessibility, when allowed; else every 15 s while it is in front), never while the user is away | Automation, per browser |
 | Work folders | which files change in the folders the user adds (FSEvents), never their content | none |
-| Commits | the user's commits (`user.email`) in work folders that are git repositories | none |
-| Calendar | times and titles of the last 7 days' timed events | Calendars |
+| Commits | the user's commits (`user.email`) in work folders that are git repositories; git runs only when the refs moved | none |
+| Calendar | times and titles of the last 7 days' timed events, read when the calendar changes and when a meeting ends | Calendars |
 | Time away | seconds since the last input event, screen lock, sleep | none |
 
 Each source conforms to `ActivitySource` (an `AsyncStream` of `ActivityEvent`s) and is registered once in
-`SourceRegistry.standard`. Events from excluded apps and sites (password managers, banks, Messages, Mail by default)
-are dropped; the rest are stored in `activityEvent` (de-duplicated by key) and purged after the retention (7, 14 or
-30 days). A pause stops every source. The observed log keeps one line per source every 15 minutes ("Browser tabs: 12
+`SourceRegistry.standard`, with what Settings and the palette say about it. Sources are event-driven: they wake on
+notifications and one-shot alarms (a long stretch in front is cut when due), not on polling timers; reading `.git`
+happens off the main actor (`Repositories` in `SourceSupport`). An event that stands for something seen again (a
+commit, a meeting) carries an `occurrence`, from which Review builds suggestion keys without knowing any source's
+format. Events from excluded apps and sites (password managers, banks, Messages, Mail by default) are dropped; the
+engine sees the rest at once, and they are stored a few seconds later in one transaction in `activityEvent`
+(upserted by key, written only when they changed; the database uses write-ahead logging), then purged after the
+retention (7, 14 or 30 days). A pause stops every source.
+
+`ActivityStore` owns the `activityEvent`, `suggestion` and `observation` tables. The last two were created by
+`LocalStore`'s first migration, which has shipped and can't change; from `activity-v1` on only `ActivityStore`'s
+migrations touch them, and suggestions are written through `AppModel.propose`. The observed log keeps one line per source every 15 minutes ("Browser tabs: 12
 events"); clearing it also deletes the raw events and the pending suggestions.
 
 ### Proposals
@@ -96,16 +105,19 @@ events"); clearing it also deletes the raw events and the pending suggestions.
 - **Long timer** (off by default): across the working-day boundary, or longer than four hours and twice the median.
 - "Not now" holds a project back for two hours; a stopped timer holds proposals for thirty minutes.
 
-`Review` also proposes calendar events and commit runs (less than 90 minutes apart, from 30 minutes before the
-first commit) that no session covers, keyed by what was observed so a dismissed one never comes back. Proposals
+`Review` also proposes calendar events (timed, 15 minutes or more, over) and commit runs (less than 90 minutes apart,
+from 30 minutes before the first commit) that no session covers, keyed by what was observed so a dismissed one never
+comes back. It runs when a meeting or a commit was recorded or a timer stopped (at most every 15 minutes), and at
+least hourly. The idle and long-timer suggestions come from the engine with their keys; the app only words them. Proposals
 show in the panel and the palette, and as notifications (with Start / Not now) while both are closed.
 
 ### Descriptions
 
-When a timer of five minutes or more stops (and the setting is on), `ActivityCenter` builds a `SummaryRequest`:
-the session's local events, the connected services' events from the server (`GET /api/v1/activity/events`), and
-earlier sessions of the last 7 days with their thread hints (issues, branches, repositories, folders;
-`WorkThread.continued` picks the one this session continues). The proposal shows under the timer with its sources
+When a timer of five minutes or more stops (and the setting is on), `ActivityCenter` fetches the last 7 days' local
+events (one read), the connected services' events during the session (`GET /api/v1/activity/events`) and the earlier
+sessions; `SummaryRequest(session:…)` in ActivityKit builds the rest: the session's timeline, each earlier session's
+thread hints (issues, branches off the trunk, repositories by name, folders, normalised alike for local and remote
+events) and, through `WorkThread.continued`, the one this session continues. The proposal shows under the timer with its sources
 and a "Continues …" chip: Accept renames the session, Edit opens the form, Skip drops it. It never blocks.
 
 Two `SessionSummarizer`s, chosen in Settings › Suggestions (default: on this Mac when Apple Intelligence is

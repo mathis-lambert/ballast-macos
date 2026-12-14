@@ -31,12 +31,13 @@ Never capture the screen.
     untracked reminder, idle, long timers), `Review` (calendar and commits without a session), `Timeline`
     (condensation), `WorkThread` (linking sessions), `Summarizers` (choice and fallback) and `SummaryPrompt`. It
     knows no source.
-  - One target per source (`AppFocusSource`, `WindowTitleSource`, `BrowserSource` with one adapter per browser,
-    `WorkFolderSource`, `GitSource`, `CalendarSource`, `IdleSource`), sharing `SourceSupport`. A new source is a
+  - One target per source (`AppFocusSource`, `WindowTitleSource`, `BrowserSource` with one line per browser,
+    `WorkFolderSource`, `GitSource`, `CalendarSource`, `IdleSource`), sharing `SourceSupport` (alarms, the
+    focused window, `.git` reading off the main actor; sources wake on events, not polling). A new source is a
     new target and one line in `Ballast/Activity/ActivitySources.swift`.
-  - `ActivityStore` (raw events, suggestions, observed log; its own migrations on `LocalStore`'s database),
-    `Permissions` (status, request, System Settings pane per permission), `Summarization` (`OnDeviceSummarizer`
-    with Foundation Models, `ServerSummarizer`).
+  - `ActivityStore` (raw events, suggestions, observed log: it owns those tables, with its own migrations on
+    `LocalStore`'s database), `Permissions` (status, request, which apply, System Settings pane per permission),
+    `Summarization` (`OnDeviceSummarizer` with Foundation Models, `ServerSummarizer`).
 - `Ballast/` (the app target, a synchronised folder in `Ballast.xcodeproj`): `AppModel` (main actor, `@Observable`)
   owns sign-in, the sync loop and every action; views call it and never write to the store. `ActivityCenter` wires
   activity: runs the sources the user turned on, feeds the engine, surfaces its proposals (panel, palette,
