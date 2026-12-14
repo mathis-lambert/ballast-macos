@@ -19,6 +19,9 @@ public struct WorkFolder: Codable, Sendable, Hashable, Identifiable {
         "Pods", ".swiftpm", "__pycache__", ".venv", "venv", ".cache", ".idea", ".turbo", "coverage", ".gradle",
     ]
 
+    /// The path with a trailing slash: what everything inside it starts with.
+    public var root: String { path.hasSuffix("/") ? path : path + "/" }
+
     /// Whether a change at `path`, inside this folder, is noise rather than the user's work.
     public func ignores(_ path: String) -> Bool {
         guard contains(path) else { return true }
@@ -27,15 +30,17 @@ public struct WorkFolder: Codable, Sendable, Hashable, Identifiable {
     }
 
     /// Whether `other` is this folder or inside it.
-    public func contains(_ other: String) -> Bool {
-        let root = path.hasSuffix("/") ? path : path + "/"
-        return other == path || other.hasPrefix(root)
-    }
+    public func contains(_ other: String) -> Bool { other == path || other.hasPrefix(root) }
+}
+
+extension [WorkFolder] {
+    /// The folder `path` is in, if any.
+    public func folder(containing path: String) -> WorkFolder? { first { $0.contains(path) } }
 }
 
 /// "When the app, the website or the window title is …, it's this project."
 public struct AttributionRule: Codable, Sendable, Hashable, Identifiable {
-    public enum Match: String, Codable, Sendable, CaseIterable {
+    public enum Match: String, Codable, Sendable {
         /// A bundle identifier ("com.figma.Desktop").
         case app
         /// A domain and its subdomains ("hybird.atlassian.net").
@@ -81,7 +86,7 @@ public struct Attribution: Sendable, Equatable {
     /// folder's name in a window title ("Package.swift — hybird-api").
     public func project(for event: ActivityEvent) -> UUID? {
         let linked = folders.filter { $0.projectId != nil }
-        if let path = event.path, let folder = linked.first(where: { $0.contains(path) }) { return folder.projectId }
+        if let path = event.path, let folder = linked.folder(containing: path) { return folder.projectId }
         if let repository = event.hints.repository, let id = project(forRepository: repository) { return id }
         if let rule = rules.first(where: { $0.matches(event) }) { return rule.projectId }
         if event.kind == .focus, let title = event.title {
@@ -92,15 +97,12 @@ public struct Attribution: Sendable, Equatable {
 
     /// The linked folder named like `repository` ("ballast-macos", or "mathis/ballast-macos" from a server).
     public func project(forRepository repository: String) -> UUID? {
-        let name = repository.split(separator: "/").last.map(String.init) ?? repository
-        return folders.first { $0.projectId != nil && $0.name.caseInsensitiveCompare(name) == .orderedSame }?
-            .projectId
+        let name = HintReader.repositoryName(repository)
+        return folders.first { $0.projectId != nil && $0.name.lowercased() == name }?.projectId
     }
 
     /// The work folder an event happened in, linked or not.
-    public func folder(for event: ActivityEvent) -> WorkFolder? {
-        event.path.flatMap { path in folders.first { $0.contains(path) } }
-    }
+    public func folder(for event: ActivityEvent) -> WorkFolder? { event.path.flatMap(folders.folder(containing:)) }
 
     /// `name` as a whole word of `title`.
     static func title(_ title: String, names name: String) -> Bool {

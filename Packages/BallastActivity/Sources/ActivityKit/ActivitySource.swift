@@ -34,23 +34,33 @@ public struct SourceRegistry {
         public let title: String
         public let detail: String
         public let symbol: String
+        /// A project tint name ("coral"), for what it suggests.
+        public let tint: String?
         let factory: (SourceContext) -> any ActivitySource
+        let wording: ((Review.Uncovered) -> (title: String, detail: String))?
 
         public func make(_ context: SourceContext) -> any ActivitySource { factory(context) }
+
+        /// The title and detail of a suggestion resting on this source's events.
+        public func words(for work: Review.Uncovered) -> (title: String, detail: String) {
+            wording?(work) ?? (work.title, title)
+        }
     }
 
     public private(set) var entries: [Entry] = []
 
     public init() {}
 
+    /// `words` titles and details what Review finds in the source's events (calendar events, commits).
     public mutating func register<Source: ActivitySource>(
-        _ type: Source.Type, title: String, detail: String, symbol: String
+        _ type: Source.Type, title: String, detail: String, symbol: String, tint: String? = nil,
+        words: ((Review.Uncovered) -> (title: String, detail: String))? = nil
     ) {
         precondition(!entries.contains { $0.id == Source.id }, "\(Source.id) is registered twice")
         entries.append(
             Entry(
                 id: Source.id, permissions: Source.permissions, title: title, detail: detail, symbol: symbol,
-                factory: { Source(context: $0) }))
+                tint: tint, factory: { Source(context: $0) }, wording: words))
     }
 
     public func entry(_ id: SourceID) -> Entry? { entries.first { $0.id == id } }

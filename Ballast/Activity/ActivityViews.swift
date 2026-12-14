@@ -34,7 +34,7 @@ private struct PromptCard: View {
         let project = activity.project(of: prompt)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: prompt.kind == .start ? "waveform.path.ecg" : "clock.badge.exclamationmark")
+                Image(systemName: prompt.untracked ? "clock.badge.exclamationmark" : "waveform.path.ecg")
                     .foregroundStyle(Theme.accent).imageScale(.small)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(activity.headline(prompt)).font(.callout.weight(.medium)).fixedSize(
@@ -81,7 +81,7 @@ private struct DescribeCard: View {
                     .frame(maxWidth: .infinity, minHeight: Control.height, alignment: .leading)
                 HStack {
                     Spacer()
-                    Button("Skip") { activity.skip(review) }.buttonStyle(.ghost)
+                    Button("Skip") { activity.skip() }.buttonStyle(.ghost)
                 }
             case .ready(let summary, let by):
                 TextField("Description", text: $text).ballastField()
@@ -108,7 +108,7 @@ private struct DescribeCard: View {
                         .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
                     Button("Edit…") { activity.edit(review) }.buttonStyle(.outline)
                     Spacer(minLength: 4)
-                    Button("Skip") { activity.skip(review) }.buttonStyle(.ghost)
+                    Button("Skip") { activity.skip() }.buttonStyle(.ghost)
                 }
                 Text(by == .onDevice ? "Written on this Mac" : "Written by your Ballast server")
                     .font(.caption2).foregroundStyle(.tertiary)

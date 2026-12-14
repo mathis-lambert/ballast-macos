@@ -35,12 +35,15 @@ private let t0 = ISO8601.parse("2026-12-14T09:00:00Z")!
         let store = try legacyStore()
         let activity = try ActivityStore(store)
         let all = try store.db.read { try Suggestion.order(Column("key")).fetchAll($0) }
-        #expect(all.map(\.kind) == [.calendar, .commits, .idle])
+        #expect(all.map(\.kind) == [.uncovered, .uncovered, .idle])
+        #expect(all.map(\.source) == [SourceID("calendar"), SourceID("git"), nil])
         #expect(all.map(\.state) == [.dismissed, .accepted, .pending])
         #expect(try activity.observations().map(\.source) == [SourceID("git")])
         // What was dismissed before stays dismissed: the same key is never proposed again.
-        let again = Suggestion(kind: .calendar, key: "cal:E:2", start: t0, end: t0, title: "Standup", detail: "")
-        #expect(try activity.propose(again) == false)
+        let again = Suggestion(
+            kind: .uncovered, source: SourceID("calendar"), key: "cal:E:2", start: t0, end: t0, title: "Standup")
+        let new = Suggestion(kind: .idle, key: "idle:new", start: t0, end: t0, title: "Work")
+        #expect(try activity.propose([again, new]) == 1)
     }
 
     @Test func clearingForgetsEverythingButAcceptedSuggestions() throws {
@@ -61,8 +64,9 @@ private let t0 = ISO8601.parse("2026-12-14T09:00:00Z")!
         var renamed = meeting
         renamed.id = UUID()
         renamed.title = "Daily standup"
-        #expect(try activity.record([meeting]) == 1)
-        #expect(try activity.record([renamed]) == 0)
+        try activity.record([meeting])
+        try activity.record([renamed])
+        try activity.record([renamed])
         let edit = ActivityEvent(
             source: SourceID("workFolder"), kind: .edit, start: t0 + 7200, path: "/Users/me/Code/ellie_app/src/a.ts")
         // "_" is a LIKE wildcard: a sibling folder must not count.
@@ -71,7 +75,7 @@ private let t0 = ISO8601.parse("2026-12-14T09:00:00Z")!
         try activity.record([edit, sibling])
         #expect(try activity.events(in: DateInterval(start: t0, duration: 600)).map(\.title) == ["Daily standup"])
         #expect(try activity.events(in: DateInterval(start: t0, duration: 86_400), kinds: [.edit]).count == 2)
-        #expect(try activity.lastActivity(in: folder) == t0 + 7200)
+        #expect(try activity.lastActivity(in: [folder]) == [folder.path: t0 + 7200])
         try activity.purge(before: t0 + 3600)
         #expect(try activity.latestEvents(limit: 10).map(\.kind) == [.edit, .edit])
     }

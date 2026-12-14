@@ -21,7 +21,7 @@
                     // Shortcut settings over throwaway defaults: nothing reaches this Mac's preferences.
                     let suite = "fr.mathislambert.Ballast.snapshot"
                     let defaults = UserDefaults(suiteName: suite)!
-                    let hotkeys = Hotkeys(model: model, activity: activity, defaults: defaults, live: false)
+                    let hotkeys = Hotkeys(model: model, defaults: defaults, live: false)
                     if let first = model.recentProjects.first { hotkeys.add(first) }
                     defer { defaults.removePersistentDomain(forName: suite) }
                     for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {

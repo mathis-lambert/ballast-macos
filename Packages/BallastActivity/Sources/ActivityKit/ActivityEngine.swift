@@ -41,10 +41,10 @@ public enum Proposal: Sendable, Hashable {
     case start(StartProposal)
     /// Work for a while without a timer: start one from when it began.
     case untracked(StartProposal)
-    /// Away while the timer ran.
-    case idle(entry: TimeEntry, start: Date, end: Date, reason: AwayReason)
-    /// The running timer is unusually long.
-    case longTimer(TimeEntry)
+    /// Away while the timer ran: a suggestion ready to store (its key dedupes it), but for the words.
+    case idle(Suggestion, reason: AwayReason)
+    /// The running timer is unusually long: asked once per working day (by its key).
+    case longTimer(Suggestion)
 }
 
 /// The rules on live activity, pure and deterministic: everything it needs comes in, proposals come out.
@@ -64,9 +64,18 @@ public struct ActivityEngine: Sendable {
         public var afterStop: TimeInterval = 30 * 60
         public var proposesStarts = true
         public var asksAboutLongTimers = true
+        /// A shorter session gets no proposed description.
+        public var describesAfter: TimeInterval = 5 * 60
+        /// Review looks for uncovered work this often when something new was recorded, and at least every
+        /// `reviewsAtLeastEvery` (a meeting ends with nothing new recorded).
+        public var reviewsEvery: TimeInterval = 15 * 60
+        public var reviewsAtLeastEvery: TimeInterval = 3600
 
         public init() {}
     }
+
+    /// How far back activity is read and reviewed (calendar, commits, earlier sessions).
+    public static let lookback: TimeInterval = 7 * 86_400
 
     /// The state of the app the rules read.
     public struct Context: Sendable {
@@ -90,7 +99,6 @@ public struct ActivityEngine: Sendable {
     private var reminded = false
     /// Proposals held back until a date, by project (nil: the untracked reminder).
     private var heldBack: [UUID?: Date] = [:]
-    private var askedLong: Set<String> = []
 
     public init(configuration: Configuration = Configuration()) {
         self.configuration = configuration
@@ -104,8 +112,10 @@ public struct ActivityEngine: Sendable {
             if let running = context.running, event.start > running.startedAt,
                 event.duration >= configuration.idleThreshold
             {
-                proposals.append(
-                    .idle(entry: running, start: event.start, end: event.end, reason: event.hints.away ?? .noInput))
+                let suggestion = Suggestion(
+                    kind: .idle, key: "idle:\(running.id):\(Int(event.start.timeIntervalSince1970))",
+                    start: event.start, end: event.end, projectId: running.projectId, title: running.title)
+                proposals.append(.idle(suggestion, reason: event.hints.away ?? .noInput))
             }
             if event.duration >= configuration.spanGap { endSpan() }
             return proposals
@@ -127,14 +137,15 @@ public struct ActivityEngine: Sendable {
         if let span, now.timeIntervalSince(span.lastActivity) > configuration.spanGap { endSpan() }
         guard let running = context.running else { return evaluate(now: now) }
         endSpan()
-        let key = "\(running.id):\(context.day.day(of: now))"
-        if configuration.asksAboutLongTimers, !askedLong.contains(key),
+        guard configuration.asksAboutLongTimers,
             Review.isUnusuallyLong(running, history: context.history, day: context.day, now: now)
-        {
-            askedLong.insert(key)
-            return [.longTimer(running)]
-        }
-        return []
+        else { return [] }
+        return [
+            .longTimer(
+                Suggestion(
+                    kind: .longTimer, key: "long:\(running.id):\(context.day.day(of: now))", start: running.startedAt,
+                    end: now, projectId: running.projectId, title: running.title))
+        ]
     }
 
     /// "Not now": the same proposal waits `notNow`.

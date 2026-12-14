@@ -13,7 +13,7 @@ let package = Package(
     products: [
         .library(
             name: "BallastActivity",
-            targets: ["ActivityKit", "ActivityStore", "Permissions", "Summarization"] + sources)
+            targets: ["ActivityKit", "ActivityStore", "Permissions", "Summarization", "SourceSupport"] + sources)
     ],
     dependencies: [
         .package(path: "../BallastCore"),
@@ -28,12 +28,9 @@ let package = Package(
         .target(name: "Summarization", dependencies: ["ActivityKit", core]),
         // What the sources on macOS share: the app in front, presence (lock, sleep), the last input.
         .target(name: "SourceSupport", dependencies: ["ActivityKit"]),
-        .testTarget(name: "ActivityKitTests", dependencies: ["ActivityKit"]),
+        .testTarget(name: "ActivityKitTests", dependencies: ["ActivityKit", core]),
         .testTarget(name: "ActivityStoreTests", dependencies: ["ActivityStore"]),
     ]
-        + sources.map { name in
-            // The browser source checks its Apple Events permission before each read, never prompting.
-            let extra: [Target.Dependency] = name == "BrowserSource" ? ["Permissions"] : []
-            return .target(name: name, dependencies: ["ActivityKit", "SourceSupport"] + extra)
-        }
+        // Every source may check its permissions (never prompting: Settings asks).
+        + sources.map { .target(name: $0, dependencies: ["ActivityKit", "SourceSupport", "Permissions"]) }
 )

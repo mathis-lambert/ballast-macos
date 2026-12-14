@@ -98,7 +98,8 @@ import Testing
         let commits = [0.0, 40, 70, 300].map { minute in
             ActivityEvent(
                 source: SourceID("git"), kind: .commit, start: at(minute), title: "c\(Int(minute))",
-                path: hybird.path, hints: Hints(repository: "hybird"), key: "git:h\(Int(minute))")
+                path: hybird.path, hints: Hints(repository: "hybird"), key: "git:h\(Int(minute))",
+                occurrence: Occurrence(scope: "git", id: "h\(Int(minute))"))
         }
         let found = Review.uncovered(
             commits, entries: [], attribution: Attribution(folders: [hybird]), now: at(400), guess: { _ in nil })
@@ -106,17 +107,28 @@ import Testing
         #expect(found[0].interval == DateInterval(start: at(-30), end: at(70)))
         #expect(found[0].key == "git:h0…h70:\(Int(at(-30).timeIntervalSince1970))")
         #expect(found[0].projectId == ellie && found[0].count == 3 && found[0].place == "hybird")
+        #expect(found[0].source == SourceID("git"))
     }
 
     @Test func meetingsKeepTheirKeyAndAreGuessedFromTheirTitle() {
         let meeting = ActivityEvent(
             source: SourceID("calendar"), kind: .meeting, start: at(0), end: at(60), title: "Ellie standup",
-            key: "cal:ABC:\(Int(at(0).timeIntervalSince1970))")
+            key: "cal:ABC:\(Int(at(0).timeIntervalSince1970))", occurrence: Occurrence(scope: "cal", id: "ABC"))
+        // Too short, or not over yet: the calendar rule lives here, not in the source.
+        let brief = ActivityEvent(
+            source: SourceID("calendar"), kind: .meeting, start: at(70), end: at(80), title: "Coffee",
+            occurrence: Occurrence(scope: "cal", id: "B"))
+        let running = ActivityEvent(
+            source: SourceID("calendar"), kind: .meeting, start: at(80), end: at(120), title: "  Review  ",
+            occurrence: Occurrence(scope: "cal", id: "C"))
         let found = Review.uncovered(
-            [meeting], entries: [], attribution: Attribution(), now: at(90),
+            [meeting, brief, running], entries: [], attribution: Attribution(), now: at(90),
             guess: { $0.contains("Ellie") ? ellie : nil })
         #expect(found.map(\.key) == ["cal:ABC:\(Int(at(0).timeIntervalSince1970))"])
         #expect(found.first?.projectId == ellie)
+        let later = Review.uncovered(
+            [running], entries: [], attribution: Attribution(), now: at(130), guess: { _ in nil })
+        #expect(later.map(\.title) == ["Review"])
     }
 
     @Test func aTimerAcrossTheNightIsUnusual() {

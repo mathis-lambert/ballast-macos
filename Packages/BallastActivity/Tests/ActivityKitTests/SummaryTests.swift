@@ -1,3 +1,4 @@
+import BallastCore
 import Foundation
 import Testing
 
@@ -69,6 +70,54 @@ private func item(_ from: Double, _ to: Double, _ app: String, _ title: String) 
             source: SourceID("browser"), kind: .focus, start: at(0), end: at(5), title: "eng-142 is not an issue",
             url: "https://linear.app/team/issue/ENG-142/onboarding")
         #expect(WorkThread.continued(by: ThreadHints([page]), projectId: ellie, among: earlier) == earlier[2])
+    }
+
+    /// A connected service's events, as the server sends them.
+    private func remote(_ hints: String) throws -> [ConnectorEvent] {
+        let json =
+            #"[{ "id": "e", "provider": "github", "at": "2026-12-14T10:00:00Z", "title": "PR", "hints": "#
+            + hints + "}]"
+        return try JSONDecoder.ballast.decode([ConnectorEvent].self, from: Data(json.utf8))
+    }
+
+    @Test func remoteHintsAreReadLikeLocalOnesAndTheTrunkTiesNothing() throws {
+        let local = ThreadHints([
+            ActivityEvent(
+                source: SourceID("git"), kind: .commit, start: at(0), hints: Hints(repository: "Ellie", branch: "main"))
+        ])
+        let server = ThreadHints(try remote(#"{ "repository": "mathis/ellie", "branch": "main", "issue": "eng-7" }"#))
+        #expect(local.branches.isEmpty && server.branches.isEmpty)
+        #expect(local.repositories == ["ellie"] && server.repositories == ["ellie"])
+        #expect(server.issues == ["ENG-7"])
+        let branch = ThreadHints(try remote(#"{ "repository": "mathis/ellie", "branch": "feat/onboarding" }"#))
+        #expect(branch.branches == ["ellie@feat/onboarding"])
+    }
+
+    @Test func earlierSessionsTakeTheEventsDuringThem() {
+        let morning = TimeEntry(
+            projectId: ellie, title: "Started the onboarding flow", startedAt: at(-300), endedAt: at(-200))
+        let untitled = TimeEntry(projectId: ellie, startedAt: at(-150), endedAt: at(-100))
+        let events = [
+            ActivityEvent(
+                source: SourceID("git"), kind: .commit, start: at(-250),
+                hints: Hints(repository: "ellie", branch: "feat/onboarding")),
+            ActivityEvent(
+                source: SourceID("git"), kind: .commit, start: at(-120),
+                hints: Hints(repository: "ellie", branch: "fix/x")),
+        ]
+        let sessions = EarlierSession.sessions([morning, untitled], events: events)
+        #expect(sessions.map(\.entryId) == [morning.id])
+        #expect(sessions.first?.hints.branches == ["ellie@feat/onboarding"])
+    }
+
+    @Test func aStoppedSessionsRequestFindsTheSessionItContinues() throws {
+        let entry = TimeEntry(projectId: ellie, startedAt: at(0), endedAt: at(60))
+        let request = SummaryRequest(
+            session: entry, end: at(60), project: "Hybird · Ellie", language: "fr", local: [],
+            remote: try remote(#"{ "repository": "mathis/ellie", "branch": "feat/onboarding" }"#), earlier: earlier,
+            zone: utc)
+        #expect(request.earlier == earlier[0])
+        #expect(request.remote.map(\.subject) == ["github"] && request.entryId == entry.id)
     }
 
     @Test func theSameRepositoryAloneIsNotAThread() {

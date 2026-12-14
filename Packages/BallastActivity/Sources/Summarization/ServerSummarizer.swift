@@ -40,6 +40,6 @@ public final class ServerSummarizer: SessionSummarizer {
         return SessionSummary(
             title: answer.title,
             continues: answer.continues.map { SessionSummary.Continuation(entryId: $0.entryId, title: $0.title) },
-            sources: answer.sources.map { SessionSummary.Source(provider: $0.provider, title: $0.title, url: $0.url) })
+            sources: answer.sources.map { SessionSummary.Source(provider: $0.provider, title: $0.title) })
     }
 }

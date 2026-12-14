@@ -1,3 +1,4 @@
+import BallastCore
 import Foundation
 
 /// One line of what happened during a session, from this Mac or from a connected service.
@@ -19,16 +20,20 @@ public struct TimelineItem: Sendable, Hashable {
     public var subject: String
     /// The window title, the commit subject, the issue's title.
     public var detail: String
-    /// The page, for what came from a service.
-    public var url: String?
 
-    public init(start: Date, end: Date? = nil, kind: Kind, subject: String, detail: String, url: String? = nil) {
+    public init(start: Date, end: Date? = nil, kind: Kind, subject: String, detail: String) {
         self.start = start
         self.end = max(end ?? start, start)
         self.kind = kind
         self.subject = subject
         self.detail = detail
-        self.url = url
+    }
+
+    /// What a connected service recorded, under its provider's name.
+    public init(_ event: ConnectorEvent) {
+        self.init(
+            start: event.at, end: event.endAt, kind: .connector(event.provider), subject: event.provider,
+            detail: event.title)
     }
 
     public init?(_ event: ActivityEvent) {

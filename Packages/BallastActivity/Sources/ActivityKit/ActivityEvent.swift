@@ -6,11 +6,18 @@ public struct SourceID: RawRepresentable, Hashable, Codable, Sendable, CustomStr
     public init(rawValue: String) { self.rawValue = rawValue }
     public init(_ rawValue: String) { self.rawValue = rawValue }
     public var description: String { rawValue }
+}
 
-    public init(from decoder: Decoder) throws { rawValue = try decoder.singleValueContainer().decode(String.self) }
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
+/// What a source observed, the same each time it sees it again: `scope` names the kind of thing ("git", "cal"),
+/// `id` the thing (a commit's hash, a calendar event). Review builds its suggestion keys from it, so it never
+/// reads a source's own formats.
+public struct Occurrence: Codable, Sendable, Hashable {
+    public var scope: String
+    public var id: String
+
+    public init(scope: String, id: String) {
+        self.scope = scope
+        self.id = id
     }
 }
 
@@ -75,13 +82,15 @@ public struct ActivityEvent: Codable, Sendable, Hashable, Identifiable {
     /// A file or folder on this Mac.
     public var path: String?
     public var hints: Hints
-    /// Identifies what was observed when a source sees it again (a commit, a calendar event): stored once.
+    /// Identifies the event when a source reads it again (a commit, a calendar event): stored once.
     public var key: String?
+    /// What was observed, for suggestions that rest on it.
+    public var occurrence: Occurrence?
 
     public init(
         id: UUID = UUID(), source: SourceID, kind: Kind, start: Date, end: Date? = nil, app: String? = nil,
         appName: String? = nil, title: String? = nil, url: String? = nil, path: String? = nil, hints: Hints = Hints(),
-        key: String? = nil
+        key: String? = nil, occurrence: Occurrence? = nil
     ) {
         self.id = id
         self.source = source
@@ -95,6 +104,7 @@ public struct ActivityEvent: Codable, Sendable, Hashable, Identifiable {
         self.path = path
         self.hints = hints
         self.key = key
+        self.occurrence = occurrence
     }
 
     public var interval: DateInterval { DateInterval(start: start, end: end) }

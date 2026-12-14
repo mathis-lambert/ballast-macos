@@ -17,6 +17,10 @@ extension ObservedActivity: FetchableRecord, PersistableRecord {
 
 /// Activity in the app's one database (`LocalStore`'s): raw events kept a few weeks at most, suggestions to
 /// review, and the observed log. Nothing here is sent to the server.
+///
+/// The `suggestion` and `observation` tables were created by `LocalStore`'s first migration ("v1", already
+/// shipped, so it can't be rewritten); from "activity-v1" on, they belong to this store and only its migrations
+/// change them. `LocalStore` doesn't read or write them.
 public final class ActivityStore: Sendable {
     let db: DatabaseQueue
 
@@ -29,9 +33,17 @@ public final class ActivityStore: Sendable {
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("activity-v1") { db in
-            // A suggestion has a kind now; "source" names where events come from.
-            try db.alter(table: "suggestion") { t in t.rename(column: "source", to: "kind") }
-            try db.execute(sql: "UPDATE observation SET source = 'git' WHERE source = 'commits'")
+            // A suggestion has a kind (idle, long timer, uncovered work) and the source it rests on.
+            try db.alter(table: "suggestion") { t in
+                t.rename(column: "source", to: "kind")
+                t.add(column: "source", .text)
+            }
+            try db.execute(
+                sql: """
+                    UPDATE suggestion SET source = 'calendar', kind = 'uncovered' WHERE kind = 'calendar';
+                    UPDATE suggestion SET source = 'git', kind = 'uncovered' WHERE kind = 'commits';
+                    UPDATE observation SET source = 'git' WHERE source = 'commits';
+                    """)
             try db.create(table: "activityEvent") { t in
                 t.primaryKey("id", .blob)
                 t.column("source", .text).notNull()
@@ -42,9 +54,10 @@ public final class ActivityStore: Sendable {
                 t.column("appName", .text)
                 t.column("title", .text)
                 t.column("url", .text)
-                t.column("path", .text)
+                t.column("path", .text).indexed()
                 t.column("hints", .jsonText).notNull()
                 t.column("key", .text).unique()
+                t.column("occurrence", .jsonText)
             }
         }
         return migrator
@@ -52,23 +65,30 @@ public final class ActivityStore: Sendable {
 
     // MARK: Events
 
-    /// Stores events; one already seen (same key) is updated. Returns how many were new.
-    @discardableResult
-    public func record(_ events: [ActivityEvent]) throws -> Int {
+    /// Stores events in one transaction; one already seen (same key) is updated, only when it changed.
+    public func record(_ events: [ActivityEvent]) throws {
+        guard !events.isEmpty else { return }
         try db.write { db in
-            var added = 0
             for event in events {
-                if let key = event.key, var known = try ActivityEvent.filter(Column("key") == key).fetchOne(db) {
-                    known.start = event.start
-                    known.end = event.end
-                    known.title = event.title
-                    try known.update(db)
-                } else {
+                guard event.key != nil else {
                     try event.insert(db)
-                    added += 1
+                    continue
                 }
+                // Seen again: only its times and title may have moved, and nothing is written when they didn't.
+                let values = try event.databaseDictionary
+                let columns = values.keys.sorted()
+                let names = columns.map { "\"\($0)\"" }.joined(separator: ", ")
+                let marks = Array(repeating: "?", count: columns.count).joined(separator: ", ")
+                try db.execute(
+                    sql: """
+                        INSERT INTO activityEvent (\(names)) VALUES (\(marks))
+                        ON CONFLICT(key) DO UPDATE SET start = excluded.start, "end" = excluded."end",
+                            title = excluded.title
+                        WHERE start IS NOT excluded.start OR "end" IS NOT excluded."end"
+                            OR title IS NOT excluded.title
+                        """,
+                    arguments: StatementArguments(columns.map { values[$0]! }))
             }
-            return added
         }
     }
 
@@ -86,14 +106,20 @@ public final class ActivityStore: Sendable {
         try db.read { try ActivityEvent.order(Column("start").desc).limit(limit).fetchAll($0) }
     }
 
-    /// When something last happened inside `folder`.
-    public func lastActivity(in folder: WorkFolder) throws -> Date? {
+    /// When something last happened inside each folder, by path: a range on the indexed path per folder, in one
+    /// read.
+    public func lastActivity(in folders: [WorkFolder]) throws -> [String: Date] {
         try db.read { db in
-            let root = folder.path.hasSuffix("/") ? folder.path : folder.path + "/"
-            let escaped = root.replacing("\\", with: "\\\\").replacing("%", with: "\\%").replacing("_", with: "\\_")
-            return try Date.fetchOne(
-                db, sql: #"SELECT MAX("end") FROM activityEvent WHERE path = ? OR path LIKE ? ESCAPE '\'"#,
-                arguments: [folder.path, escaped + "%"])
+            var dates: [String: Date] = [:]
+            for folder in folders {
+                // Everything under "root/" sorts between "root/" and "root0" ("0" follows "/").
+                let upper = String(folder.root.dropLast()) + "0"
+                dates[folder.path] = try Date.fetchOne(
+                    db,
+                    sql: #"SELECT MAX("end") FROM activityEvent WHERE path = ? OR (path >= ? AND path < ?)"#,
+                    arguments: [folder.path, folder.root, upper])
+            }
+            return dates
         }
     }
 
@@ -104,13 +130,19 @@ public final class ActivityStore: Sendable {
 
     // MARK: Suggestions
 
-    /// Adds a suggestion unless the same thing was already proposed (pending, accepted or dismissed).
+    /// Adds the suggestions not already proposed (pending, accepted or dismissed), in one transaction. Returns
+    /// how many were new.
     @discardableResult
-    public func propose(_ suggestion: Suggestion) throws -> Bool {
-        try db.write { db in
-            guard try Suggestion.filter(Column("key") == suggestion.key).fetchCount(db) == 0 else { return false }
-            try suggestion.insert(db)
-            return true
+    public func propose(_ suggestions: [Suggestion]) throws -> Int {
+        guard !suggestions.isEmpty else { return 0 }
+        return try db.write { db in
+            var added = 0
+            for suggestion in suggestions
+            where try Suggestion.filter(Column("key") == suggestion.key).fetchCount(db) == 0 {
+                try suggestion.insert(db)
+                added += 1
+            }
+            return added
         }
     }
 
@@ -127,17 +159,19 @@ public final class ActivityStore: Sendable {
 
     // MARK: Observed log
 
-    public func observe(_ observation: ObservedActivity) throws {
+    /// Appends lines to the observed log in one transaction, and keeps its last 500.
+    public func observe(_ lines: [ObservedActivity]) throws {
+        guard !lines.isEmpty else { return }
         try db.write { db in
-            try observation.insert(db)
-            // A rolling log: the last 500 lines.
+            for line in lines { try line.insert(db) }
             try db.execute(
                 sql: "DELETE FROM observation WHERE id NOT IN (SELECT id FROM observation ORDER BY id DESC LIMIT 500)")
         }
     }
 
-    public func observations() throws -> [ObservedActivity] {
-        try db.read { try ObservedActivity.order(Column("id").desc).fetchAll($0) }
+    /// The newest lines of the observed log.
+    public func observations(limit: Int = 30) throws -> [ObservedActivity] {
+        try db.read { try ObservedActivity.order(Column("id").desc).limit(limit).fetchAll($0) }
     }
 
     /// Forgets every raw event, the observed log and every suggestion not accepted.

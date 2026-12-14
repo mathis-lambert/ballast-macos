@@ -1,12 +1,12 @@
+import BallastCore
 import Foundation
 
 /// Where a session's description is written.
-public enum SummarizerKind: String, Codable, Sendable, CaseIterable, Identifiable {
+public enum SummarizerKind: String, Codable, Sendable {
     /// Apple's on-device model (Foundation Models): nothing leaves the Mac.
     case onDevice
     /// The Ballast server's describe endpoint, which also reads the connected services.
     case server
-    public var id: Self { self }
 }
 
 /// Why a summarizer can't write now.
@@ -55,6 +55,25 @@ public struct SummaryRequest: Sendable {
     }
 }
 
+extension SummaryRequest {
+    /// The request for a session that stopped at `end`: what this Mac and the connected services recorded during
+    /// it, and the earlier session it most likely continues among `earlier` (by the hints of both).
+    public init(
+        session entry: TimeEntry, end: Date, project: String, language: String, local: [ActivityEvent],
+        remote: [ConnectorEvent], earlier: [EarlierSession], zone: TimeZone
+    ) {
+        var hints = ThreadHints(local)
+        hints.formUnion(ThreadHints(remote))
+        self.init(
+            interval: DateInterval(start: entry.startedAt, end: max(end, entry.startedAt)), projectId: entry.projectId,
+            entryId: entry.id, project: project, language: language, local: local.compactMap(TimelineItem.init),
+            remote: remote.map(TimelineItem.init),
+            earlier: WorkThread.continued(
+                by: hints, projectId: entry.projectId, among: earlier.filter { $0.entryId != entry.id }),
+            zone: zone)
+    }
+}
+
 /// A proposed description: one invoice-ready line, the earlier session it continues, what it rests on.
 public struct SessionSummary: Sendable, Hashable {
     public struct Continuation: Sendable, Hashable {
@@ -68,11 +87,9 @@ public struct SessionSummary: Sendable, Hashable {
     public struct Source: Sendable, Hashable {
         public var provider: String
         public var title: String
-        public var url: String?
-        public init(provider: String, title: String, url: String? = nil) {
+        public init(provider: String, title: String) {
             self.provider = provider
             self.title = title
-            self.url = url
         }
     }
 

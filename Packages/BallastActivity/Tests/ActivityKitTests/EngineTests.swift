@@ -91,10 +91,15 @@ struct Harness {
         let running = TimeEntry(projectId: ellie, startedAt: at(0))
         harness.running = running
         #expect(harness.feed(away(10, 15)).isEmpty)
-        #expect(
-            harness.feed(away(20, 45, .screenLocked)) == [
-                .idle(entry: running, start: at(20), end: at(45), reason: .screenLocked)
-            ])
+        let asked = harness.feed(away(20, 45, .screenLocked))
+        guard case .idle(let suggestion, let reason)? = asked.first, asked.count == 1 else {
+            Issue.record("expected one idle proposal, got \(asked)")
+            return
+        }
+        // Ready to store: its key dedupes it; the app only words it.
+        #expect(reason == .screenLocked && suggestion.kind == .idle && suggestion.projectId == ellie)
+        #expect(suggestion.interval == DateInterval(start: at(20), end: at(45)))
+        #expect(suggestion.key == "idle:\(running.id):\(Int(at(20).timeIntervalSince1970))")
         // Away before the timer started is none of its business.
         #expect(harness.feed(away(-20, 30)).isEmpty)
     }
@@ -108,11 +113,16 @@ struct Harness {
         #expect(harness.engine.span?.start == at(35))
     }
 
-    @Test func aLongTimerIsAskedAboutOncePerDay() {
+    @Test func aLongTimerIsAskedAboutOncePerDayByItsKey() {
         var harness = Harness()
         harness.running = TimeEntry(projectId: ellie, startedAt: at(0))
         #expect(harness.tick(60).isEmpty)
-        #expect(harness.tick(5 * 60) == [.longTimer(harness.running!)])
-        #expect(harness.tick(6 * 60).isEmpty)
+        // The store keeps one suggestion per key: the same working day gives the same key.
+        let keys = [5 * 60.0, 6 * 60].map { minutes -> String? in
+            guard case .longTimer(let suggestion)? = harness.tick(minutes).first else { return nil }
+            return suggestion.key
+        }
+        #expect(keys[0] != nil && keys[0] == keys[1])
+        #expect(keys[0]?.hasPrefix("long:\(harness.running!.id):") == true)
     }
 }

@@ -34,7 +34,7 @@ public struct OnDeviceSummarizer: SessionSummarizer {
         let proposal = response.content
         let sources = request.remote.prefix(5).compactMap { item -> SessionSummary.Source? in
             guard case .connector(let provider) = item.kind else { return nil }
-            return SessionSummary.Source(provider: provider, title: item.detail, url: item.url)
+            return SessionSummary.Source(provider: provider, title: item.detail)
         }
         return SessionSummary(
             title: proposal.title.trimmingCharacters(in: .whitespacesAndNewlines.union(["."])),

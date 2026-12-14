@@ -1,4 +1,5 @@
 import Foundation
+import Permissions
 import UserNotifications
 
 /// Delivers suggestions as notifications while the panel and the palette are closed, with their actions on
@@ -44,9 +45,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Posts or replaces the notification `id`; asks for permission the first time.
     func post(_ id: String, _ category: Category, title: String, body: String) {
         Task {
-            let settings = await center.notificationSettings()
-            if settings.authorizationStatus == .notDetermined {
-                _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            if await Permissions.status(.notifications) == .notDetermined {
+                await Permissions.request(.notifications)
             }
             let content = UNMutableNotificationContent()
             content.title = title

@@ -22,7 +22,11 @@ struct ActivitySettings: View {
             recorded
         }
         .formStyle(.grouped)
-        .task { await activity.refreshPermissions() }
+        .task {
+            activity.loadRecorded()
+            await activity.refreshPermissions()
+        }
+        .onChange(of: activity.preferences.folders) { activity.loadRecorded() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await activity.refreshPermissions() }
         }
@@ -35,7 +39,7 @@ struct ActivitySettings: View {
             LabeledContent("Tracking") {
                 if let until = activity.preferences.pausedUntil, activity.preferences.isPaused() {
                     HStack {
-                        Text("Paused until \(until.formatted(date: .omitted, time: .shortened))")
+                        Text("Paused until \(Display.time(until, zone: model.timeZone))")
                             .foregroundStyle(.secondary)
                         Button("Resume") { activity.pause(for: nil) }
                     }
@@ -74,19 +78,11 @@ struct ActivitySettings: View {
                     }
                 }
                 if activity.isOn(entry.id) {
-                    ForEach(shown(entry.permissions), id: \.self) { permission in
+                    ForEach(entry.permissions.filter(Permissions.isApplicable), id: \.self) { permission in
                         PermissionRow(activity: activity, permission: permission).padding(.leading, 28)
                     }
                 }
             }
-        }
-    }
-
-    /// The permissions worth a row: browsers only when installed.
-    private func shown(_ permissions: [Permission]) -> [Permission] {
-        permissions.filter {
-            if case .automation(let bundleID) = $0 { return Permissions.isInstalled(bundleID) }
-            return true
         }
     }
 
@@ -124,8 +120,8 @@ struct ActivitySettings: View {
     }
 
     private func lastActivity(_ folder: WorkFolder) -> String {
-        guard let date = activity.lastActivity(in: folder) else { return String(localized: "No activity yet") }
-        return String(localized: "Active \(date.formatted(.relative(presentation: .named)))")
+        guard let date = activity.folderActivity[folder.path] else { return String(localized: "No activity yet") }
+        return String(localized: "Active \(Display.dayAndTime(date, zone: model.timeZone))")
     }
 
     private var rules: some View {
@@ -153,7 +149,7 @@ struct ActivitySettings: View {
             DisclosureGroup("Apps (\(activity.preferences.exclusions.apps.count))") {
                 ForEach(activity.preferences.exclusions.apps, id: \.self) { bundleID in
                     HStack {
-                        Text(Self.appName(bundleID)).help(bundleID)
+                        Text(Permissions.appName(bundleID)).help(bundleID)
                         Spacer()
                         RemoveButton { activity.update { $0.exclusions.apps.removeAll { $0 == bundleID } } }
                     }
@@ -193,30 +189,22 @@ struct ActivitySettings: View {
         newDomain = ""
     }
 
-    static func appName(_ bundleID: String) -> String {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map {
-            FileManager.default.displayName(atPath: $0.path).replacing(".app", with: "")
-        } ?? bundleID
-    }
-
     // MARK: Recorded
 
     private var recorded: some View {
         Section {
             Picker(
                 "Keep raw activity",
-                selection: Binding(
-                    get: { activity.preferences.retentionDays },
-                    set: { days in activity.update { $0.retentionDays = days } })
+                selection: activity.binding(\.retentionDays)
             ) {
                 ForEach(ActivityPreferences.retentionChoices, id: \.self) { Text("\($0) days").tag($0) }
             }
             DisclosureGroup("Recorded lately") {
-                let events = activity.latestEvents()
+                let events = activity.latestEvents
                 if events.isEmpty { Text("Nothing recorded.").foregroundStyle(.secondary) }
                 ForEach(events) { event in
                     HStack(alignment: .firstTextBaseline) {
-                        Text(event.start.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+                        Text(Display.time(event.start, zone: model.timeZone)).monospacedDigit()
                             .foregroundStyle(.secondary)
                         Text(describe(event)).lineLimit(1).truncationMode(.middle)
                     }
@@ -225,9 +213,9 @@ struct ActivitySettings: View {
             }
             DisclosureGroup("What was observed") {
                 if activity.observations.isEmpty { Text("Nothing observed.").foregroundStyle(.secondary) }
-                ForEach(activity.observations.prefix(30)) { line in
+                ForEach(activity.observations) { line in
                     HStack(alignment: .firstTextBaseline) {
-                        Text(line.at.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                        Text(Display.dayAndTime(line.at, zone: model.timeZone)).foregroundStyle(.secondary)
                             .monospacedDigit()
                         Text(line.summary)
                     }
@@ -285,7 +273,7 @@ struct ActivitySettings: View {
 }
 
 /// A permission's status, and the button that asks for it (or opens System Settings once refused).
-private struct PermissionRow: View {
+struct PermissionRow: View {
     let activity: ActivityCenter
     let permission: Permission
 
@@ -311,7 +299,7 @@ private struct PermissionRow: View {
         case .accessibility: String(localized: "Accessibility")
         case .calendars: String(localized: "Calendars")
         case .notifications: String(localized: "Notifications")
-        case .automation(let bundleID): ActivitySettings.appName(bundleID)
+        case .automation(let bundleID): Permissions.appName(bundleID)
         }
     }
 

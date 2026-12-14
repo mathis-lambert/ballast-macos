@@ -2,20 +2,31 @@ import BallastCore
 import Foundation
 
 /// The rules behind what waits for review: calendar events and commits no session covers, and timers that run
-/// unusually long.
+/// unusually long. Keys come from each event's `occurrence`: no source format is read here.
 public enum Review {
-    /// Work no session covers, before it becomes a `Suggestion` (the app words its detail).
+    /// Work no session covers, before it becomes a `Suggestion` (the source's registry entry words it).
     public struct Uncovered: Sendable, Hashable {
-        public var kind: Suggestion.Kind
+        /// The source whose events it rests on.
+        public var source: SourceID
         public var key: String
         public var interval: DateInterval
         public var projectId: UUID?
         public var title: String
-        /// How many commits or events it rests on.
+        /// How many events it rests on (commits).
         public var count: Int
         /// The repository, for commits.
         public var place: String?
+
+        /// The suggestion it becomes, worded by the caller.
+        public func suggestion(title: String, detail: String) -> Suggestion {
+            Suggestion(
+                kind: .uncovered, source: source, key: key, start: interval.start, end: interval.end,
+                projectId: projectId, title: title, detail: detail)
+        }
     }
+
+    /// A meeting worth reviewing: timed, at least this long, and over.
+    public static let shortestMeeting: TimeInterval = 15 * 60
 
     /// Calendar events and commit sessions of `events`, minus the time `entries` cover. `guess` names a project
     /// from an event's title.
@@ -24,28 +35,30 @@ public enum Review {
         guess: (String) -> UUID?
     ) -> [Uncovered] {
         var found: [Uncovered] = []
-        for meeting in events where meeting.kind == .meeting && meeting.duration >= 15 * 60 && meeting.end <= now {
-            let title = meeting.title?.trimmingCharacters(in: .whitespaces) ?? ""
+        for meeting in events
+        where meeting.kind == .meeting && meeting.duration >= shortestMeeting && meeting.end <= now {
+            let title = meeting.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             for gap in uncovered(meeting.interval, by: entries, now: now) {
                 found.append(
                     Uncovered(
-                        kind: .calendar, key: "\(occurrence(meeting)):\(seconds(gap.start))",
-                        interval: gap, projectId: guess(title), title: title, count: 1, place: nil))
+                        source: meeting.source, key: "\(reference(meeting)):\(seconds(gap.start))", interval: gap,
+                        projectId: guess(title), title: title, count: 1, place: nil))
             }
         }
         let commits = events.filter { $0.kind == .commit }
-        for (repository, ofRepository) in Dictionary(grouping: commits, by: { $0.hints.repository ?? "" }) {
+        let bySource = Dictionary(grouping: commits) { "\($0.source)\u{1f}\($0.hints.repository ?? "")" }
+        for ofRepository in bySource.values {
             for session in sessions(from: ofRepository) {
                 let first = session.commits.first!
                 let last = session.commits.last!
                 for gap in uncovered(session.interval, by: entries, now: now) {
                     found.append(
                         Uncovered(
-                            kind: .commits,
-                            key: "git:\(hash(first))…\(hash(last)):\(seconds(gap.start))",
-                            interval: gap,
-                            projectId: attribution.project(for: first), title: first.title ?? "",
-                            count: session.commits.count, place: repository.isEmpty ? nil : repository))
+                            source: first.source,
+                            key:
+                                "\(reference(first))…\(last.occurrence?.id ?? last.id.uuidString):\(seconds(gap.start))",
+                            interval: gap, projectId: attribution.project(for: first), title: first.title ?? "",
+                            count: session.commits.count, place: first.hints.repository))
                 }
             }
         }
@@ -54,18 +67,10 @@ public enum Review {
 
     private static func seconds(_ date: Date) -> Int { Int(date.timeIntervalSince1970) }
 
-    // Suggestion keys keep the shape they had before events were stored, so what was dismissed stays dismissed:
-    // "cal:<event>:<gap start>" and "git:<first hash>…<last hash>:<gap start>".
-
-    /// "cal:<event>" from a meeting's key "cal:<event>:<start>".
-    private static func occurrence(_ meeting: ActivityEvent) -> String {
-        guard let key = meeting.key, let colon = key.lastIndex(of: ":") else { return "cal:\(meeting.id)" }
-        return String(key[..<colon])
-    }
-
-    /// The hash from a commit's key "git:<hash>".
-    private static func hash(_ commit: ActivityEvent) -> String {
-        commit.key.map { String($0.dropFirst("git:".count)) } ?? commit.id.uuidString
+    /// "<scope>:<id>" of what the event observed ("cal:<event>", "git:<hash>"), so a dismissed suggestion keeps
+    /// its key; the event itself when the source gave none.
+    private static func reference(_ event: ActivityEvent) -> String {
+        event.occurrence.map { "\($0.scope):\($0.id)" } ?? "\(event.source):\(event.id)"
     }
 
     /// Parts of `interval` that no session covers, at least `minimum` long.

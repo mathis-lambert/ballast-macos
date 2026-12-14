@@ -69,6 +69,11 @@ public final class LocalStore: Sendable {
     public init(path: String? = nil) throws {
         var configuration = Configuration()
         configuration.foreignKeysEnabled = true
+        // Write-ahead logging: activity is written all day, and a commit then appends instead of rewriting pages.
+        // One connection (a queue), so nothing else changes; an in-memory database ignores it.
+        configuration.prepareDatabase { db in
+            if !db.configuration.readonly { try db.execute(sql: "PRAGMA journal_mode = WAL") }
+        }
         db =
             try path.map { try DatabaseQueue(path: $0, configuration: configuration) }
             ?? DatabaseQueue(configuration: configuration)
