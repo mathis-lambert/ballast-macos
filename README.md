@@ -25,9 +25,13 @@ app: the daily actions, done faster than anywhere else.
 - **Offline first**: a local SQLite mirror and an outbox of edits, replayed in order when the server answers again.
   Edits from other devices arrive through the change feed. Conflicts are settled per session (see
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) and a replaced version can be restored in one click.
-- **Suggestions from activity**, opt-in per source and processed on the Mac only: idle time while the timer runs,
-  timers that run unusually long, calendar events and commits with no session. Only accepted suggestions reach the
-  server. Never screenshots, keystrokes, window titles or browsing history.
+- **Activity that proposes timers and descriptions**, opt-in per source (app in front, window titles, browser tabs,
+  work folders, commits, calendar, time away): "Activity in Hybird · Ellie since 14:05 — Start from 14:05", "Working
+  45 min without a timer", idle time while the timer runs, calendar events and commits with no session. When a timer
+  stops, a description is proposed from what happened, continuing earlier sessions' wording, written on the Mac by
+  Apple Intelligence or by your Ballast server (from a condensed summary, 4000 characters at most). Raw activity
+  stays on the Mac 30 days at most; excluded apps and sites are never read; one click pauses everything. Never
+  screenshots, keystrokes or screen recordings.
 
 In English and French. macOS 26 or later. Swift 6, SwiftUI and AppKit.
 
@@ -48,7 +52,7 @@ Debug builds read a few environment variables, for testing against a local serve
 | `BALLAST_DATABASE` | path of the SQLite mirror (default `~/Library/Application Support/Ballast/ballast.sqlite`) |
 | `BALLAST_TOKEN_FILE` | keep tokens in this file (mode 600) instead of the Keychain: ad-hoc signed builds change identity on every build, and the Keychain asks again each time |
 | `BALLAST_AUTH_URL_FILE` | write the authorization URL there instead of opening the browser |
-| `BALLAST_SNAPSHOT_DIR` | render the menu-bar panel, the palette (list, typed session, actions, session form), the HUD and the shortcut settings (light and dark) to PNG files there, then write `done`; the stored account, global shortcuts and preferences are left alone |
+| `BALLAST_SNAPSHOT_DIR` | render the menu-bar panel, the palette (list, typed session, actions, session form), the HUD, the shortcut, activity and suggestion settings and the activity proposals (light and dark) to PNG files there, then write `done`; the stored account, global shortcuts and preferences are left alone |
 | `BALLAST_SNAPSHOT_SIGNED_IN` | with `1`, the snapshots show the signed-in interface over the local mirror, without a server |
 
 ## Release
