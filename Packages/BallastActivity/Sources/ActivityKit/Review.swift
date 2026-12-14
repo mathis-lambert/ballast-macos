@@ -29,10 +29,11 @@ public enum Review {
     public static let shortestMeeting: TimeInterval = 15 * 60
 
     /// Calendar events and commit sessions of `events`, minus the time `entries` cover. `guess` names a project
-    /// from an event's title.
+    /// from an event's title, among a client's projects when one is given: commits attributed to a whole client
+    /// narrow to that client's projects.
     public static func uncovered(
         _ events: [ActivityEvent], entries: [TimeEntry], attribution: Attribution, now: Date = .now,
-        guess: (String) -> UUID?
+        guess: (_ title: String, _ client: UUID?) -> UUID?
     ) -> [Uncovered] {
         var found: [Uncovered] = []
         for meeting in events
@@ -42,7 +43,7 @@ public enum Review {
                 found.append(
                     Uncovered(
                         source: meeting.source, key: "\(reference(meeting)):\(seconds(gap.start))", interval: gap,
-                        projectId: guess(title), title: title, count: 1, place: nil))
+                        projectId: guess(title, nil), title: title, count: 1, place: nil))
             }
         }
         let commits = events.filter { $0.kind == .commit }
@@ -51,13 +52,19 @@ public enum Review {
             for session in sessions(from: ofRepository) {
                 let first = session.commits.first!
                 let last = session.commits.last!
+                let project: UUID? =
+                    switch attribution.target(for: first) {
+                    case .project(let id): id
+                    case .client(let id): guess(first.title ?? "", id)
+                    case nil: nil
+                    }
                 for gap in uncovered(session.interval, by: entries, now: now) {
                     found.append(
                         Uncovered(
                             source: first.source,
                             key:
                                 "\(reference(first))…\(last.occurrence?.id ?? last.id.uuidString):\(seconds(gap.start))",
-                            interval: gap, projectId: attribution.project(for: first), title: first.title ?? "",
+                            interval: gap, projectId: project, title: first.title ?? "",
                             count: session.commits.count, place: first.hints.repository))
                 }
             }

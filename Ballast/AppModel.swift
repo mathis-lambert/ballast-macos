@@ -119,6 +119,21 @@ final class AppModel {
         [client(ofProject: projectId)?.name, project(projectId)?.name].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// "Hybird" for a whole client, "Hybird · Agent platform" for a project.
+    func label(_ target: Target?) -> String {
+        switch target {
+        case .client(let id): client(id)?.name ?? ""
+        case .project(let id): label(id)
+        case nil: ""
+        }
+    }
+
+    /// The project work on a whole client starts: the client's last one tracked, else its first active one.
+    func startingProject(ofClient clientId: UUID) -> UUID? {
+        let projects = activeProjects.filter { $0.clientId == clientId }
+        return recent.lazy.map(\.projectId).first { id in projects.contains { $0.id == id } } ?? projects.first?.id
+    }
+
     /// The project a new timer starts on: the chosen one, else the last one tracked.
     var nextTimerProject: UUID? {
         timerProject ?? recent.first(where: { project($0.projectId)?.archived == false })?.projectId

@@ -83,7 +83,7 @@ struct ActivityPreferences: Codable, Equatable {
             defaults.data(forKey: "activity.repositories").flatMap {
                 try? JSONDecoder().decode([Repository].self, from: $0)
             } ?? []
-        preferences.folders = repositories.map { WorkFolder(path: $0.path, projectId: $0.projectId) }
+        preferences.folders = repositories.map { WorkFolder(path: $0.path, target: $0.projectId.map { .project($0) }) }
         return preferences
     }
 }

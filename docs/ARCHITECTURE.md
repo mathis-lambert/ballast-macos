@@ -96,19 +96,26 @@ events"); clearing it also deletes the raw events and the pending suggestions.
 
 `ActivityEngine` (pure, tested) turns events into proposals:
 
-- **Start**: two minutes of work attributed to a project with no timer running proposes its timer from when the
-  work began ("Activity in Hybird · Ellie since 14:05 — Start from 14:05"). Attribution, first match wins: a path in
-  a work folder linked to a project, a repository named like that folder, a user rule (app, site or words in the
-  title), a linked folder's name as a word in the window title.
+- **Start**: two minutes of work attributed to a client or a project with no timer running proposes a timer from
+  when the work began ("Activity in Hybird since 14:05 — Start from 14:05"). Folders and rules link to a `Target`:
+  a whole client or one project (preferences saved with a `projectId` read as project targets). Attribution, first
+  kind that matches: a path in a linked work folder (the innermost, so `~/Code/hybird` → Hybird and
+  `~/Code/hybird/ellie` → Hybird · Ellie give `ellie`'s files to the project and the rest to the client), a
+  repository named like a linked folder, a user rule (app, site or words in the title; the first rule that
+  matches), a linked folder's name as a word in the window title. A project target is never preferred over a client
+  target otherwise. Evidence counts per target; a client's Start starts the client's last tracked project, else its
+  first active one, else opens the session form on a timer running since then.
 - **Untracked**: 45 minutes of work (configurable, or off) without a timer: "Working 45 min without a timer". Its
   Start uses the project with the most evidence, else opens the session form on a timer running since then.
 - **Idle** while a timer runs (time away ≥ 10 minutes, configurable): keep, remove the time away, or stop then.
 - **Long timer** (off by default): across the working-day boundary, or longer than four hours and twice the median.
-- "Not now" holds a project back for two hours; a stopped timer holds proposals for thirty minutes.
+- "Not now" holds a target back for two hours; a stopped timer holds its project's and its client's proposals for
+  thirty minutes.
 
 `Review` also proposes calendar events (timed, 15 minutes or more, over) and commit runs (less than 90 minutes apart,
 from 30 minutes before the first commit) that no session covers, keyed by what was observed so a dismissed one never
-comes back. It runs when a meeting or a commit was recorded or a timer stopped (at most every 15 minutes), and at
+comes back. Commits attributed to a whole client go to the client's project named in the subject, else its only
+active project, else none. It runs when a meeting or a commit was recorded or a timer stopped (at most every 15 minutes), and at
 least hourly. The idle and long-timer suggestions come from the engine with their keys; the app only words them. Proposals
 show in the panel and the palette, and as notifications (with Start / Not now) while both are closed.
 
@@ -117,8 +124,9 @@ show in the panel and the palette, and as notifications (with Start / Not now) w
 When a timer of five minutes or more stops (and the setting is on), `ActivityCenter` fetches the last 7 days' local
 events (one read), the connected services' events during the session (`GET /api/v1/activity/events`) and the earlier
 sessions. It asks for every service event of the session, not the project's: the server narrows by its web rules,
-so `SummaryRequest.events(_:for:)` applies its fallback here (the events attributed to the project, else those
-attributed to none). `SummaryRequest(session:…)` in ActivityKit builds the rest: the session's timeline, each
+so `SummaryRequest.events(_:for:client:)` applies its fallback here: the events attributed to the project, else
+those attributed to its client as a whole (`clientId`, no `projectId`), else those attributed to nobody; never
+another project's or client's. `SummaryRequest(session:…)` in ActivityKit builds the rest: the session's timeline, each
 earlier session's thread hints (issues, branches off the trunk, repositories by name, folders, normalised alike for
 local and remote events) and, through `WorkThread.continued`, the one this session continues. The proposal shows
 under the timer with its sources and a "Continues …" chip: Accept renames the session, Edit opens the form, Skip
@@ -142,7 +150,7 @@ kinds and statuses are kept as strings, a bad field drops to `nil`):
 - `GET /api/v1/activity/connectors` → `{ connectors: [{ id, name, connected, account?, status?, lastSyncedAt? }] }`,
   listed read-only in Settings; they are connected on the web (`/settings?tab=connections`).
 - `GET /api/v1/activity/events?from&to[&projectId]` (31 days at most) → `{ events: [{ id, provider, kind, at, endAt?,
-  title, url?, hints, projectId? }] }`.
+  title, url?, hints, projectId?, clientId? }] }`; `clientId` alone means attributed to the client as a whole.
 - `POST /api/v1/time/describe` → `{ title, continues?: { entryId, title }, sources: [{ provider, kind, title, url? }] }`.
   A 503 means the server has no model configured: `ServerSummarizer` reports `serverNotConfigured` for an hour,
   Settings says so, and the on-device model writes instead when it can.

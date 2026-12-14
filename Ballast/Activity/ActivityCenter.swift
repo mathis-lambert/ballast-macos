@@ -238,24 +238,32 @@ final class ActivityCenter {
 
     private var isOnScreen: Bool { panelVisible || PaletteWindow.shared.isVisible }
 
-    /// The project a prompt starts: its own, else the one a new timer would start on.
-    func project(of prompt: ActivityPrompt) -> UUID? { prompt.proposal.projectId ?? model.nextTimerProject }
+    /// The project a prompt starts: its own; for a whole client, the client's last tracked project (else its
+    /// first); without either, the one a new timer would start on.
+    func project(of prompt: ActivityPrompt) -> UUID? {
+        switch prompt.proposal.target {
+        case .project(let id): id
+        case .client(let id): model.startingProject(ofClient: id)
+        case nil: model.nextTimerProject
+        }
+    }
 
-    /// "Activity in Hybird · Ellie since 14:05", "Working 45 min without a timer".
+    /// "Activity in Hybird since 14:05", "Activity in Hybird · Ellie since 14:05", "Working 45 min without a
+    /// timer".
     func headline(_ prompt: ActivityPrompt) -> String {
         if prompt.untracked {
             let minutes = Int(Date.now.timeIntervalSince(prompt.proposal.since) / 60)
             return String(localized: "Working \(minutes) min without a timer")
         }
         let since = Display.time(prompt.proposal.since, zone: model.timeZone)
-        return String(localized: "Activity in \(model.label(prompt.proposal.projectId)) since \(since)")
+        return String(localized: "Activity in \(model.label(prompt.proposal.target)) since \(since)")
     }
 
     /// Under the headline: the folder the activity is in, or the project a reminder would start.
     func detail(_ prompt: ActivityPrompt) -> String {
         if prompt.untracked { return project(of: prompt).map(model.label) ?? String(localized: "No project") }
         return prompt.proposal.folder.map { String(localized: "In the \($0) folder") }
-            ?? model.label(prompt.proposal.projectId)
+            ?? model.label(prompt.proposal.target)
     }
 
     /// A connected service's name as the server gives it, else its identifier.
@@ -316,11 +324,15 @@ final class ActivityCenter {
             let entries = try? model.store.entries(
                 in: DateInterval(start: window.start.addingTimeInterval(-86_400), end: window.end))
         else { return }
-        let found = Review.uncovered(events, entries: entries, attribution: preferences.attribution) { title in
-            QuickEntry.matchProject(
-                title.split(separator: " ").map(String.init), projects: model.activeProjects,
-                clients: model.clients, recent: model.recent
+        let found = Review.uncovered(events, entries: entries, attribution: preferences.attribution) {
+            title, client in
+            // Work on a whole client narrows to its projects: one named in the title, else its only one.
+            let projects = model.activeProjects.filter { client == nil || $0.clientId == client }
+            let named = QuickEntry.matchProject(
+                title.split(separator: " ").map(String.init), projects: projects, clients: model.clients,
+                recent: model.recent
             ).0
+            return named ?? (client != nil && projects.count == 1 ? projects.first?.id : nil)
         }
         model.propose(
             found.map { work in
@@ -401,7 +413,8 @@ final class ActivityCenter {
 
     /// A timer stopped: its project's activity proposes nothing for a while, and a description is proposed.
     private func sessionEnded(_ entry: TimeEntry) {
-        engine.timerStopped(projectId: entry.projectId, at: entry.endedAt ?? .now)
+        engine.timerStopped(
+            projectId: entry.projectId, clientId: model.project(entry.projectId)?.clientId, at: entry.endedAt ?? .now)
         clearPrompts()
         reviewIsDue = true
         guard preferences.describesOnStop, let end = entry.endedAt,
@@ -423,7 +436,8 @@ final class ActivityCenter {
         let earlier = ((try? model.store.entries(in: DateInterval(start: lookback.start, end: entry.startedAt))) ?? [])
             .filter { $0.id != entry.id }.suffix(30)
         let request = SummaryRequest(
-            session: entry, end: end, project: model.label(entry.projectId),
+            session: entry, clientId: model.project(entry.projectId)?.clientId, end: end,
+            project: model.label(entry.projectId),
             language: model.client(ofProject: entry.projectId)?.language ?? Locale.current.language.languageCode?
                 .identifier ?? "en",
             local: local, remote: remote, earlier: EarlierSession.sessions(Array(earlier), events: events),
@@ -482,14 +496,19 @@ final class ActivityCenter {
             connectors = try? JSONDecoder.ballast.decode(
                 [Connector].self, from: Data(#"[{ "id": "github", "name": "GitHub", "connected": true }]"#.utf8))
             preferences.sources = Set(registry.entries.map(\.id))
-            preferences.folders = [WorkFolder(path: NSHomeDirectory() + "/Code/hybird", projectId: stopped.projectId)]
+            let client = model.project(stopped.projectId)?.clientId
+            preferences.folders = [
+                WorkFolder(path: NSHomeDirectory() + "/Code/hybird", target: client.map { .client($0) }),
+                WorkFolder(path: NSHomeDirectory() + "/Code/hybird/ellie", target: .project(stopped.projectId)),
+            ]
             preferences.rules = [
-                AttributionRule(match: .domain, pattern: "hybird.atlassian.net", projectId: stopped.projectId)
+                AttributionRule(match: .domain, pattern: "hybird.atlassian.net", target: .project(stopped.projectId))
             ]
             prompts = [
                 ActivityPrompt(
                     proposal: StartProposal(
-                        projectId: stopped.projectId, since: .now.addingTimeInterval(-25 * 60), folder: "hybird"),
+                        target: client.map { .client($0) }, since: .now.addingTimeInterval(-25 * 60),
+                        folder: "hybird"),
                     untracked: false)
             ]
         }

@@ -58,12 +58,13 @@ public struct SummaryRequest: Sendable {
 extension SummaryRequest {
     /// The request for a session that stopped at `end`: what this Mac and the connected services recorded during
     /// it, and the earlier session it most likely continues among `earlier` (by the hints of both). `remote` is
-    /// every service event of the session; only the project's are kept (see `events(_:for:)`).
+    /// every service event of the session; only the project's are kept (see `events(_:for:client:)`), `clientId`
+    /// being the project's client.
     public init(
-        session entry: TimeEntry, end: Date, project: String, language: String, local: [ActivityEvent],
-        remote: [ConnectorEvent], earlier: [EarlierSession], zone: TimeZone
+        session entry: TimeEntry, clientId: UUID?, end: Date, project: String, language: String,
+        local: [ActivityEvent], remote: [ConnectorEvent], earlier: [EarlierSession], zone: TimeZone
     ) {
-        let remote = Self.events(remote, for: entry.projectId)
+        let remote = Self.events(remote, for: entry.projectId, client: clientId)
         var hints = ThreadHints(local)
         hints.formUnion(ThreadHints(remote))
         self.init(
@@ -77,11 +78,19 @@ extension SummaryRequest {
 }
 
 extension SummaryRequest {
-    /// The service events that belong to a project's session, as the server decides: those its rules attribute to
-    /// the project, else, when none is, those attributed to no project (work the rules don't place).
-    public static func events(_ events: [ConnectorEvent], for projectId: UUID) -> [ConnectorEvent] {
-        let attributed = events.filter { $0.projectId == projectId }
-        return attributed.isEmpty ? events.filter { $0.projectId == nil } : attributed
+    /// The service events that belong to a project's session, as the server decides, the first kind there is:
+    /// those its rules attribute to the project; else those attributed to the project's client as a whole (no
+    /// project); else those attributed to nobody. Never another project's, nor another client's.
+    public static func events(_ events: [ConnectorEvent], for projectId: UUID, client clientId: UUID?)
+        -> [ConnectorEvent]
+    {
+        let ofProject = events.filter { $0.projectId == projectId }
+        if !ofProject.isEmpty { return ofProject }
+        if let clientId {
+            let ofClient = events.filter { $0.projectId == nil && $0.clientId == clientId }
+            if !ofClient.isEmpty { return ofClient }
+        }
+        return events.filter { $0.projectId == nil && $0.clientId == nil }
     }
 }
 

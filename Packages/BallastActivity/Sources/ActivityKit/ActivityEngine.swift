@@ -5,39 +5,51 @@ import Foundation
 public struct WorkSpan: Sendable, Hashable {
     public var start: Date
     public var lastActivity: Date
-    /// Seconds of activity attributed to each project, and when each was first seen.
-    public var seconds: [UUID: TimeInterval] = [:]
-    public var firstSeen: [UUID: Date] = [:]
-    /// Projects with files changed or a commit in their linked folder: enough to propose a start at once.
-    public var edited: Set<UUID> = []
-    /// The linked folder each project's activity happened in.
-    public var folders: [UUID: String] = [:]
+    /// Seconds of activity attributed to each target (a client or a project), and when each was first seen. A
+    /// client's and one of its projects' evidence count apart: the attribution already picked the most specific.
+    public var seconds: [Target: TimeInterval] = [:]
+    public var firstSeen: [Target: Date] = [:]
+    /// Targets with files changed or a commit in their linked folder: enough to propose a start at once.
+    public var edited: Set<Target> = []
+    /// The linked folder each target's activity happened in.
+    public var folders: [Target: String] = [:]
 
     public var duration: TimeInterval { lastActivity.timeIntervalSince(start) }
 
-    /// The project with the most evidence.
-    public var dominant: UUID? {
-        seconds.max { ($0.value, $1.key.uuidString) < ($1.value, $0.key.uuidString) }?.key ?? edited.first
+    /// The target with the most evidence.
+    public var dominant: Target? {
+        seconds.max { ($0.value, Self.order($1.key)) < ($1.value, Self.order($0.key)) }?.key ?? edited.first
+    }
+
+    private static func order(_ target: Target) -> String {
+        switch target {
+        case .client(let id): "c" + id.uuidString
+        case .project(let id): "p" + id.uuidString
+        }
     }
 }
 
-/// A timer the engine proposes to start, from `since`.
+/// A timer the engine proposes to start, from `since`, on a project or a client (the app picks which of the
+/// client's projects).
 public struct StartProposal: Sendable, Hashable {
-    public var projectId: UUID?
+    public var target: Target?
     public var since: Date
     /// The work folder the activity happened in, if any.
     public var folder: String?
 
-    public init(projectId: UUID?, since: Date, folder: String?) {
-        self.projectId = projectId
+    public init(target: Target?, since: Date, folder: String?) {
+        self.target = target
         self.since = since
         self.folder = folder
     }
+
+    public var projectId: UUID? { target?.projectId }
+    public var clientId: UUID? { target?.clientId }
 }
 
 /// What the engine asks the user.
 public enum Proposal: Sendable, Hashable {
-    /// Activity on a linked project and no timer: start it from when the activity began.
+    /// Activity on a linked client or project and no timer: start it from when the activity began.
     case start(StartProposal)
     /// Work for a while without a timer: start one from when it began.
     case untracked(StartProposal)
@@ -95,10 +107,10 @@ public struct ActivityEngine: Sendable {
 
     public var configuration: Configuration
     public private(set) var span: WorkSpan?
-    private var proposed: Set<UUID> = []
+    private var proposed: Set<Target> = []
     private var reminded = false
-    /// Proposals held back until a date, by project (nil: the untracked reminder).
-    private var heldBack: [UUID?: Date] = [:]
+    /// Proposals held back until a date, by target (nil: the untracked reminder).
+    private var heldBack: [Target?: Date] = [:]
 
     public init(configuration: Configuration = Configuration()) {
         self.configuration = configuration
@@ -150,12 +162,14 @@ public struct ActivityEngine: Sendable {
 
     /// "Not now": the same proposal waits `notNow`.
     public mutating func holdBack(_ proposal: StartProposal, untracked: Bool, now: Date) {
-        heldBack[untracked ? nil : proposal.projectId] = now.addingTimeInterval(configuration.notNow)
+        heldBack[untracked ? nil : proposal.target] = now.addingTimeInterval(configuration.notNow)
     }
 
-    /// A timer stopped: activity on its project proposes nothing for a while.
-    public mutating func timerStopped(projectId: UUID, at date: Date) {
-        heldBack[projectId] = max(heldBack[projectId] ?? .distantPast, date.addingTimeInterval(configuration.afterStop))
+    /// A timer stopped: activity on its project, or on its client as a whole, proposes nothing for a while.
+    public mutating func timerStopped(projectId: UUID, clientId: UUID?, at date: Date) {
+        for target in [Target.project(projectId)] + (clientId.map { [.client($0)] } ?? []) {
+            heldBack[target] = max(heldBack[target] ?? .distantPast, date.addingTimeInterval(configuration.afterStop))
+        }
     }
 
     // MARK: Rules
@@ -167,12 +181,12 @@ public struct ActivityEngine: Sendable {
             reminded = false
         }
         span!.lastActivity = max(span!.lastActivity, event.end)
-        guard let project = attribution.project(for: event) else { return }
-        span!.seconds[project, default: 0] += event.duration
-        span!.firstSeen[project] = min(span!.firstSeen[project] ?? event.start, event.start)
-        if let folder = attribution.folder(for: event), folder.projectId == project {
-            span!.folders[project] = folder.name
-            if event.kind != .focus { span!.edited.insert(project) }
+        guard let target = attribution.target(for: event) else { return }
+        span!.seconds[target, default: 0] += event.duration
+        span!.firstSeen[target] = min(span!.firstSeen[target] ?? event.start, event.start)
+        if let folder = attribution.folder(for: event), folder.target == target {
+            span!.folders[target] = folder.name
+            if event.kind != .focus { span!.edited.insert(target) }
         }
     }
 
@@ -180,15 +194,15 @@ public struct ActivityEngine: Sendable {
         guard let span else { return [] }
         var proposals: [Proposal] = []
         if configuration.proposesStarts {
-            let ready = span.firstSeen.keys.filter { project in
-                !proposed.contains(project) && !isHeldBack(project, now: now)
-                    && (span.edited.contains(project)
-                        || span.seconds[project, default: 0] >= configuration.startEvidence)
+            let ready = span.firstSeen.keys.filter { target in
+                !proposed.contains(target) && !isHeldBack(target, now: now)
+                    && (span.edited.contains(target)
+                        || span.seconds[target, default: 0] >= configuration.startEvidence)
             }
-            // One at a time: the project with the most evidence.
-            if let project = ready.max(by: { span.seconds[$0, default: 0] < span.seconds[$1, default: 0] }) {
-                proposed.insert(project)
-                proposals.append(.start(proposal(project, since: span.firstSeen[project]!)))
+            // One at a time: the target with the most evidence.
+            if let target = ready.max(by: { span.seconds[$0, default: 0] < span.seconds[$1, default: 0] }) {
+                proposed.insert(target)
+                proposals.append(.start(proposal(target, since: span.firstSeen[target]!)))
             }
         }
         if let after = configuration.untrackedAfter, !reminded, span.duration >= after, !isHeldBack(nil, now: now) {
@@ -198,11 +212,11 @@ public struct ActivityEngine: Sendable {
         return proposals
     }
 
-    private func proposal(_ project: UUID?, since: Date) -> StartProposal {
-        StartProposal(projectId: project, since: since, folder: project.flatMap { span?.folders[$0] })
+    private func proposal(_ target: Target?, since: Date) -> StartProposal {
+        StartProposal(target: target, since: since, folder: target.flatMap { span?.folders[$0] })
     }
 
-    private func isHeldBack(_ project: UUID?, now: Date) -> Bool { (heldBack[project] ?? .distantPast) > now }
+    private func isHeldBack(_ target: Target?, now: Date) -> Bool { (heldBack[target] ?? .distantPast) > now }
 
     private mutating func endSpan() {
         span = nil

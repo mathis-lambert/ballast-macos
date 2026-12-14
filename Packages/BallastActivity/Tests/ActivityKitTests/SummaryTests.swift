@@ -120,20 +120,41 @@ private func item(_ from: Double, _ to: Double, _ app: String, _ title: String) 
                "projectId": "\#(other.uuidString)" }]
             """#
         let events = try JSONDecoder.ballast.decode([ConnectorEvent].self, from: Data(json.utf8))
-        #expect(SummaryRequest.events(events, for: ellie).map(\.id) == ["a"])
+        #expect(SummaryRequest.events(events, for: ellie, client: nil).map(\.id) == ["a"])
         // No rule placed anything on this project: the unattributed events stand in, never another project's.
-        #expect(SummaryRequest.events(events, for: UUID()).map(\.id) == ["b"])
+        #expect(SummaryRequest.events(events, for: UUID(), client: nil).map(\.id) == ["b"])
         let entry = TimeEntry(projectId: other, startedAt: at(0), endedAt: at(60))
         let request = SummaryRequest(
-            session: entry, end: at(60), project: "Other", language: "en", local: [], remote: events, earlier: [],
+            session: entry, clientId: nil, end: at(60), project: "Other", language: "en", local: [], remote: events,
+            earlier: [],
             zone: utc)
         #expect(request.remote.map(\.detail) == ["Other"])
+    }
+
+    @Test func withoutProjectEventsTheClientsComeBeforeTheUnattributedOnes() throws {
+        let hybird = UUID()
+        let other = UUID()
+        let json = #"""
+            [{ "id": "client", "provider": "linear", "at": "2026-12-14T10:00:00Z", "title": "Hybird triage",
+               "projectId": null, "clientId": "\#(hybird.uuidString)" },
+             { "id": "loose", "provider": "linear", "at": "2026-12-14T10:05:00Z", "title": "Loose issue" },
+             { "id": "otherClient", "provider": "slack", "at": "2026-12-14T10:10:00Z", "title": "Other client",
+               "clientId": "\#(other.uuidString)" },
+             { "id": "project", "provider": "github", "at": "2026-12-14T10:15:00Z", "title": "Ellie PR",
+               "projectId": "\#(ellie.uuidString)", "clientId": "\#(hybird.uuidString)" }]
+            """#
+        let events = try JSONDecoder.ballast.decode([ConnectorEvent].self, from: Data(json.utf8))
+        #expect(SummaryRequest.events(events, for: ellie, client: hybird).map(\.id) == ["project"])
+        #expect(SummaryRequest.events(events, for: UUID(), client: hybird).map(\.id) == ["client"])
+        // Another client's project: never Hybird's events, nor the other client's whole-client ones by mistake.
+        #expect(SummaryRequest.events(events, for: UUID(), client: UUID()).map(\.id) == ["loose"])
+        #expect(SummaryRequest.events(events, for: UUID(), client: nil).map(\.id) == ["loose"])
     }
 
     @Test func aStoppedSessionsRequestFindsTheSessionItContinues() throws {
         let entry = TimeEntry(projectId: ellie, startedAt: at(0), endedAt: at(60))
         let request = SummaryRequest(
-            session: entry, end: at(60), project: "Hybird · Ellie", language: "fr", local: [],
+            session: entry, clientId: nil, end: at(60), project: "Hybird · Ellie", language: "fr", local: [],
             remote: try remote(#"{ "repository": "mathis/ellie", "branch": "feat/onboarding" }"#), earlier: earlier,
             zone: utc)
         #expect(request.earlier == earlier[0])
