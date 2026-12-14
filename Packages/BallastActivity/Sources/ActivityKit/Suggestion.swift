@@ -9,15 +9,15 @@ public struct Suggestion: Codable, Sendable, Hashable, Identifiable {
         case idle
         /// A timer running unusually long, or across the night.
         case longTimer
-        /// A calendar event no session covers.
-        case calendar
-        /// Commits no session covers.
-        case commits
+        /// Work a source saw that no session covers (a calendar event, commits): `source` says which.
+        case uncovered
     }
     public enum State: String, Codable, Sendable { case pending, accepted, dismissed }
 
     public var id: UUID
     public var kind: Kind
+    /// The source whose events an uncovered suggestion rests on.
+    public var source: SourceID?
     /// Identifies what was observed, so a dismissed suggestion is never proposed again.
     public var key: String
     public var start: Date
@@ -29,10 +29,12 @@ public struct Suggestion: Codable, Sendable, Hashable, Identifiable {
     public var createdAt: Date
 
     public init(
-        kind: Kind, key: String, start: Date, end: Date, projectId: UUID? = nil, title: String, detail: String
+        kind: Kind, source: SourceID? = nil, key: String, start: Date, end: Date, projectId: UUID? = nil,
+        title: String, detail: String = ""
     ) {
         id = UUID()
         self.kind = kind
+        self.source = source
         self.key = key
         self.start = start
         self.end = end

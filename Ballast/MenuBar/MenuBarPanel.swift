@@ -22,7 +22,7 @@ struct MenuBarPanel: View {
                 .padding(.horizontal, 10)
                 ResumeList(model: model).padding(.horizontal, 5).padding(.top, 10)
                 if model.inboxCount > 0 {
-                    ReviewRow(model: model, activity: activity).padding(.horizontal, 5)
+                    ReviewRow(model: model).padding(.horizontal, 5)
                 }
                 Spacer().frame(height: 6)
             }
@@ -53,7 +53,7 @@ struct MenuBarPanel: View {
         VStack(spacing: 0) {
             if model.account != nil {
                 MenuRow {
-                    PaletteWindow.shared.show(model: model, activity: activity)
+                    PaletteWindow.shared.show()
                 } label: {
                     FooterLabel(title: String(localized: "Search or record…"), keys: ShortcutText.palette)
                 }
@@ -328,10 +328,9 @@ private struct SessionMenu: View {
 
 private struct ReviewRow: View {
     let model: AppModel
-    let activity: ActivityCenter
     var body: some View {
         MenuRow {
-            PaletteWindow.shared.show(model: model, activity: activity)
+            PaletteWindow.shared.show()
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "tray.full.fill").foregroundStyle(Theme.accent).imageScale(.small)

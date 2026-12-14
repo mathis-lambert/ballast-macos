@@ -69,7 +69,7 @@ public final class WorkFolderSource: ActivitySource {
 
     private func changed(_ paths: [String]) {
         for path in paths {
-            guard let folder = folders.first(where: { $0.contains(path) }), !folder.ignores(path) else { continue }
+            guard let folder = folders.folder(containing: path), !folder.ignores(path) else { continue }
             pending[folder.path, default: []].append(path)
         }
         for folder in folders where pending[folder.path] != nil && flush[folder.path] == nil {
@@ -87,10 +87,14 @@ public final class WorkFolderSource: ActivitySource {
         guard let paths = pending.removeValue(forKey: folder.path), let last = paths.last else { return }
         reported[folder.path] = .now
         let names = Array(Set(paths.map { URL(fileURLWithPath: $0).lastPathComponent })).sorted().prefix(3)
-        continuation?.yield(
-            ActivityEvent(
-                source: Self.id, kind: .edit, start: .now, title: names.joined(separator: ", "), path: last,
-                hints: HintReader.hints(forPath: folder.path, folder: folder.name)))
+        let at = Date.now
+        Task { [continuation] in
+            let hints = await Repositories.shared.hints(forPath: folder.path, folder: folder.name)
+            continuation?.yield(
+                ActivityEvent(
+                    source: Self.id, kind: .edit, start: at, title: names.joined(separator: ", "), path: last,
+                    hints: hints))
+        }
     }
 
     private func stop() {

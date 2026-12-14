@@ -1,3 +1,4 @@
+import BallastCore
 import Foundation
 
 /// What ties sessions into one thread of work: the same issue, the same branch of a repository, the same
@@ -18,20 +19,33 @@ public struct ThreadHints: Sendable, Hashable {
         self.folders = folders
     }
 
+    /// What this Mac's events hint at; an issue also from a title or a page.
     public init(_ events: [ActivityEvent]) {
         for event in events {
             let hints = event.hints
-            if let issue = hints.issue ?? HintReader.issue(in: event.title) ?? HintReader.issue(in: event.url) {
-                issues.insert(issue.uppercased())
-            }
-            if let repository = hints.repository?.lowercased() {
-                repositories.insert(repository)
-                if let branch = hints.branch, !["main", "master", "develop"].contains(branch) {
-                    branches.insert("\(repository)@\(branch)")
-                }
-            }
-            if let folder = hints.folder { folders.insert(folder.lowercased()) }
+            add(
+                issue: hints.issue ?? HintReader.issue(in: event.title) ?? HintReader.issue(in: event.url),
+                repository: hints.repository, branch: hints.branch, folder: hints.folder)
         }
+    }
+
+    /// What the connected services' events hint at.
+    public init(_ events: [ConnectorEvent]) {
+        for event in events {
+            add(issue: event.hints.issue, repository: event.hints.repository, branch: event.hints.branch, folder: nil)
+        }
+    }
+
+    /// One event's hints, normalised the same way whatever their origin: issues upper-cased, repositories by
+    /// name ("mathis/ellie" and "ellie" alike), a branch only off the trunk.
+    public mutating func add(issue: String?, repository: String?, branch: String?, folder: String?) {
+        if let issue { issues.insert(issue.uppercased()) }
+        if let repository {
+            let name = HintReader.repositoryName(repository)
+            repositories.insert(name)
+            if let branch, !HintReader.trunks.contains(branch) { branches.insert("\(name)@\(branch)") }
+        }
+        if let folder { folders.insert(folder.lowercased()) }
     }
 
     public mutating func formUnion(_ other: ThreadHints) {
@@ -57,6 +71,40 @@ public struct EarlierSession: Sendable, Hashable {
         self.end = end
         self.hints = hints
     }
+}
+
+extension EarlierSession {
+    /// The described sessions among `entries`, each with the hints of the `events` during it: one pass over
+    /// events sorted by start, however many sessions.
+    public static func sessions(_ entries: [TimeEntry], events: [ActivityEvent]) -> [EarlierSession] {
+        let events = events.sorted { $0.start < $1.start }
+        return entries.compactMap { entry in
+            guard let end = entry.endedAt, !entry.title.isEmpty, entry.deletedAt == nil else { return nil }
+            // The first event that may overlap: binary search on start, then walk while it starts before the end.
+            var low = 0
+            var high = events.count
+            while low < high {
+                let mid = (low + high) / 2
+                if events[mid].start < entry.startedAt.addingTimeInterval(-maximumEvent) {
+                    low = mid + 1
+                } else {
+                    high = mid
+                }
+            }
+            var during: [ActivityEvent] = []
+            var index = low
+            while index < events.count, events[index].start < end {
+                if events[index].end >= entry.startedAt { during.append(events[index]) }
+                index += 1
+            }
+            return EarlierSession(
+                entryId: entry.id, title: entry.title, projectId: entry.projectId, end: end,
+                hints: ThreadHints(during))
+        }
+    }
+
+    /// Events last at most this long (a stretch in front is cut every few minutes, a meeting a few hours).
+    static let maximumEvent: TimeInterval = 12 * 3600
 }
 
 public enum WorkThread {

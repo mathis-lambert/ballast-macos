@@ -33,10 +33,18 @@ extension SourceRegistry {
             GitSource.self, title: String(localized: "Commits"),
             detail: String(
                 localized: "Your commits in the work folders that are repositories: times, branches, subjects."),
-            symbol: "arrow.triangle.branch")
+            symbol: "arrow.triangle.branch", tint: "teal",
+            words: { work in (work.title, String(localized: "\(work.count) commits in \(work.place ?? "")")) })
         registry.register(
             CalendarSource.self, title: String(localized: "Calendar"),
-            detail: String(localized: "Times and titles of the last 7 days’ events."), symbol: "calendar")
+            detail: String(localized: "Times and titles of the last 7 days’ events."), symbol: "calendar",
+            tint: "coral",
+            words: { work in
+                (
+                    work.title.isEmpty ? String(localized: "Calendar event") : work.title,
+                    String(localized: "From your calendar")
+                )
+            })
         registry.register(
             IdleSource.self, title: String(localized: "Time away"),
             detail: String(localized: "How long since the last input, the screen locking and the Mac sleeping."),

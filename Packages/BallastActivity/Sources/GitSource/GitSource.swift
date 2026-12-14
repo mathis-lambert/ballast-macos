@@ -1,13 +1,15 @@
 import ActivityKit
 import Foundation
 import SourceSupport
+import Synchronization
 
 extension SourceID {
     public static let git = SourceID("git")
 }
 
 /// Your commits (the repository's `user.email`) in the work folders that are git repositories: hash, time,
-/// branch and subject, never the diff. Read every ten minutes, only what is new since the last read.
+/// branch and subject, never the diff. Every ten minutes it looks at when the repository's refs last moved, and
+/// runs git only when they did, for what is new since the last read (remembered across launches).
 @MainActor
 public final class GitSource: ActivitySource {
     public static let id = SourceID.git
@@ -15,14 +17,19 @@ public final class GitSource: ActivitySource {
 
     private let repositories: [WorkFolder]
     /// The newest commit read, per repository: the next read starts there.
-    private var since: [String: Date] = [:]
+    private var since: [String: Date]
+    /// When each repository's refs last moved, at the last read.
+    private var moved: [String: Date] = [:]
     private var heartbeat: Heartbeat?
     private var reading: Task<Void, Never>?
+    private static let sinceKey = "activity.git.since"
 
     public init(context: SourceContext) {
         repositories = context.folders.filter {
             FileManager.default.fileExists(atPath: URL(fileURLWithPath: $0.path).appending(path: ".git").path)
         }
+        let saved = UserDefaults.standard.dictionary(forKey: Self.sinceKey) as? [String: Double] ?? [:]
+        since = saved.mapValues { Date(timeIntervalSince1970: $0) }
     }
 
     public func start() -> AsyncStream<ActivityEvent> {
@@ -30,12 +37,17 @@ public final class GitSource: ActivitySource {
             let read: @MainActor () -> Void = { [weak self] in
                 guard let self, reading == nil else { return }
                 reading = Task {
+                    let oldest = Date.now.addingTimeInterval(-ActivityEngine.lookback)
                     for repository in repositories {
-                        let from = since[repository.path] ?? .now.addingTimeInterval(-7 * 86_400)
+                        let refs = await Self.lastMove(of: repository)
+                        guard refs == nil || refs != moved[repository.path] else { continue }
+                        moved[repository.path] = refs
+                        let from = max(since[repository.path] ?? oldest, oldest)
                         let commits = await Self.commits(in: repository, since: from)
                         for commit in commits { continuation.yield(commit) }
                         since[repository.path] = commits.map(\.start).max().map { $0.addingTimeInterval(1) } ?? from
                     }
+                    UserDefaults.standard.set(since.mapValues(\.timeIntervalSince1970), forKey: Self.sinceKey)
                     reading = nil
                 }
             }
@@ -46,15 +58,31 @@ public final class GitSource: ActivitySource {
     }
 
     private func stop() {
-        heartbeat?.stop()
         heartbeat = nil
         reading?.cancel()
     }
 
+    /// When the repository's refs last moved (a commit, a fetch, a branch): its HEAD log, packed refs and branch
+    /// folder. Nil when none can be read (a worktree): read every time then.
+    nonisolated static func lastMove(of repository: WorkFolder) async -> Date? {
+        await Task.detached(priority: .utility) {
+            let git = URL(fileURLWithPath: repository.path).appending(path: ".git")
+            return ["logs/HEAD", "packed-refs", "refs/heads", "FETCH_HEAD"].compactMap { file in
+                try? FileManager.default.attributesOfItem(atPath: git.appending(path: file).path)[.modificationDate]
+                    as? Date
+            }.max()
+        }.value
+    }
+
+    /// The repository's `user.email`, read once per path.
+    nonisolated private static let emails = EmailCache()
+
     nonisolated static func commits(in repository: WorkFolder, since: Date) async -> [ActivityEvent] {
         await Task.detached(priority: .utility) {
             let path = repository.path
-            let email = git(["-C", path, "config", "user.email"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let email = emails.email(for: path) {
+                git(["-C", path, "config", "user.email"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             var arguments = [
                 "-C", path, "log", "--all", "--source", "--no-merges", "--since=\(Int(since.timeIntervalSince1970))",
                 "--format=%H%x1f%ct%x1f%S%x1f%s",
@@ -65,13 +93,14 @@ public final class GitSource: ActivitySource {
                 guard parts.count == 4, let seconds = TimeInterval(parts[1]) else { return nil }
                 let branch = branchName(String(parts[2]))
                 let subject = String(parts[3])
+                let hash = String(parts[0])
                 return ActivityEvent(
                     source: .git, kind: .commit, start: Date(timeIntervalSince1970: seconds), title: subject,
                     path: path,
                     hints: Hints(
                         repository: repository.name, branch: branch,
                         issue: HintReader.issue(in: branch) ?? HintReader.issue(in: subject), folder: repository.name),
-                    key: "git:\(parts[0])")
+                    key: "git:\(hash)", occurrence: Occurrence(scope: "git", id: hash))
             }
         }.value
     }
@@ -95,5 +124,17 @@ public final class GitSource: ActivitySource {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// Emails per repository, read once from any thread.
+private final class EmailCache: Sendable {
+    private let emails = Mutex<[String: String]>([:])
+
+    func email(for path: String, read: () -> String) -> String {
+        if let known = emails.withLock({ $0[path] }) { return known }
+        let email = read()
+        emails.withLock { $0[path] = email }
+        return email
     }
 }

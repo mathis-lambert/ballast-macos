@@ -13,15 +13,24 @@ final class PaletteWindow {
     private static let radius: CGFloat = 18
     /// Room around the palette for its ring; the shadow is the window's own.
 
+    private var model: AppModel?
+    private var activity: ActivityCenter?
+
     var isVisible: Bool { panel?.isVisible == true }
 
-    func toggle(model: AppModel, activity: ActivityCenter) {
-        if isVisible { close() } else { show(model: model, activity: activity) }
+    /// What every palette shows: set once, at launch.
+    func configure(model: AppModel, activity: ActivityCenter) {
+        self.model = model
+        self.activity = activity
+    }
+
+    func toggle() {
+        if isVisible { close() } else { show() }
     }
 
     /// Opens on the list, or straight on the session form.
-    func show(model: AppModel, activity: ActivityCenter, editor: EntryEditorRequest? = nil) {
-        if isVisible, editor == nil { return }
+    func show(editor: EntryEditorRequest? = nil) {
+        guard let model, let activity, !isVisible || editor != nil else { return }
         let panel = panel ?? make()
         self.panel = panel
         let controller = PaletteController(model: model, activity: activity, editor: editor)

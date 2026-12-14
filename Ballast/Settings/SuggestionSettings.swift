@@ -23,28 +23,23 @@ struct SuggestionSettings: View {
         }
     }
 
-    private func binding<Value>(_ key: WritableKeyPath<ActivityPreferences, Value>) -> Binding<Value> {
-        Binding(
-            get: { activity.preferences[keyPath: key] }, set: { value in activity.update { $0[keyPath: key] = value } })
-    }
-
     // MARK: Timer
 
     private var timer: some View {
         Section {
-            Toggle(isOn: binding(\.proposesStarts)) {
+            Toggle(isOn: activity.binding(\.proposesStarts)) {
                 Text("Propose a timer when you work on a project")
                 Text("Activity in a linked folder, or matching a rule, with no timer running.")
             }
-            Picker("Remind me after working without a timer", selection: binding(\.untrackedMinutes)) {
+            Picker("Remind me after working without a timer", selection: activity.binding(\.untrackedMinutes)) {
                 Text("Never").tag(Int?.none)
                 ForEach([30, 45, 60, 90], id: \.self) { Text("\($0) min").tag(Optional($0)) }
             }
-            Toggle(isOn: binding(\.asksAboutLongTimers)) {
+            Toggle(isOn: activity.binding(\.asksAboutLongTimers)) {
                 Text("Timers that run unusually long")
                 Text("Across the night, or more than twice your usual session.")
             }
-            Stepper(value: binding(\.idleMinutes), in: 2...60) {
+            Stepper(value: activity.binding(\.idleMinutes), in: 2...60) {
                 Text("Ask about time away of \(activity.preferences.idleMinutes) minutes or more")
                 Text(
                     activity.isOn(.idle)
@@ -53,7 +48,7 @@ struct SuggestionSettings: View {
                 )
             }
             .disabled(!activity.isOn(.idle))
-            PermissionStatusRow(activity: activity)
+            PermissionRow(activity: activity, permission: .notifications)
         } header: {
             Text("Timer")
         } footer: {
@@ -66,7 +61,7 @@ struct SuggestionSettings: View {
 
     private var descriptions: some View {
         Section {
-            Toggle(isOn: binding(\.describesOnStop)) {
+            Toggle(isOn: activity.binding(\.describesOnStop)) {
                 Text("Propose a description when a timer stops")
                 Text("From what happened during the session, continuing the wording of earlier ones.")
             }
@@ -140,7 +135,7 @@ struct SuggestionSettings: View {
                 Text("Sign in to see the services connected to your Ballast server.").foregroundStyle(.secondary)
             } else if let connectors = activity.connectors {
                 if connectors.isEmpty { Text("No service connected yet.").foregroundStyle(.secondary) }
-                ForEach(connectors) { ConnectorRow(connector: $0) }
+                ForEach(connectors) { ConnectorRow(connector: $0, zone: model.timeZone) }
             } else {
                 Text("The server can’t be reached.").foregroundStyle(.secondary)
             }
@@ -162,12 +157,13 @@ struct SuggestionSettings: View {
 
 private struct ConnectorRow: View {
     let connector: Connector
+    let zone: TimeZone
 
     var body: some View {
         LabeledContent {
             HStack(spacing: 6) {
                 if let synced = connector.lastSyncedAt {
-                    Text("Synced \(synced.formatted(.relative(presentation: .named)))").foregroundStyle(.secondary)
+                    Text("Synced \(Display.dayAndTime(synced, zone: zone))").foregroundStyle(.secondary)
                 }
                 Badge(text: state.0, tint: state.1)
             }
@@ -184,24 +180,6 @@ private struct ConnectorRow: View {
         case .error?: return (String(localized: "Error"), Theme.danger)
         case .needsAuth?: return (String(localized: "Sign in again"), Theme.warning)
         default: return (String(localized: "Connected"), Theme.positive)
-        }
-    }
-}
-
-/// Notifications, which deliver suggestions while the panel is closed.
-private struct PermissionStatusRow: View {
-    let activity: ActivityCenter
-
-    var body: some View {
-        let status = activity.permissions[.notifications]
-        LabeledContent("Notifications") {
-            if status == .granted {
-                Text("Allowed").foregroundStyle(.secondary)
-            } else {
-                Button(status == .denied ? "Open System Settings" : "Allow…") {
-                    Task { await activity.request(.notifications) }
-                }
-            }
         }
     }
 }

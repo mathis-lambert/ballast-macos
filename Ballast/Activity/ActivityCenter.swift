@@ -5,17 +5,18 @@ import BallastCore
 import OSLog
 import Observation
 import Permissions
+import SourceSupport
 import Summarization
+import SwiftUI
 
 private let log = Logger(subsystem: "fr.mathislambert.Ballast", category: "activity")
 
 /// A start the engine proposes, shown in the panel, the palette and a notification until the user answers or
-/// the activity stops.
+/// the activity stops: a project's activity, or work for a while without a timer (`untracked`).
 struct ActivityPrompt: Identifiable, Equatable {
-    enum Kind { case start, untracked }
-    let kind: Kind
     let proposal: StartProposal
-    var id: String { kind == .start ? "start" : "untracked" }
+    let untracked: Bool
+    var id: String { untracked ? "untracked" : "start" }
 }
 
 /// A description proposed for a session that just stopped.
@@ -32,7 +33,7 @@ struct DescriptionReview: Identifiable, Equatable {
 /// Wires activity together: runs the sources the user turned on (from the registry), filters what they see
 /// through the exclusions, stores it, feeds the engine and surfaces what it proposes in the panel, the palette
 /// and notifications; proposes a description when a timer stops. No rules live here (they are in ActivityKit)
-/// and no session is written but through `AppModel`.
+/// and nothing is written but events: suggestions and sessions go through `AppModel`.
 @MainActor @Observable
 final class ActivityCenter {
     let registry = SourceRegistry.standard
@@ -42,8 +43,13 @@ final class ActivityCenter {
     private(set) var observations: [ObservedActivity] = []
     private(set) var permissions: [Permission: PermissionStatus] = [:]
     private(set) var onDeviceUnavailability: SummarizerUnavailability?
+    /// Why the server can't write descriptions now (signed out, or no model on it).
+    private(set) var serverUnavailability: SummarizerUnavailability?
     /// The services connected to the server; nil until read (or signed out).
     private(set) var connectors: [Connector]?
+    /// For Settings, read when it shows: the last events, and when each work folder last saw activity.
+    private(set) var latestEvents: [ActivityEvent] = []
+    private(set) var folderActivity: [String: Date] = [:]
     /// Set by the panel while it shows, so suggestions don't also arrive as notifications.
     var panelVisible = false
 
@@ -52,26 +58,28 @@ final class ActivityCenter {
     @ObservationIgnored private let notifier = Notifier()
     @ObservationIgnored private let summarizers: Summarizers
     @ObservationIgnored private let server: ServerSummarizer
-    /// Why the server can't write descriptions now (signed out, or no model on it).
-    private(set) var serverUnavailability: SummarizerUnavailability?
     @ObservationIgnored private var engine: ActivityEngine
     @ObservationIgnored private var tasks: [SourceID: Task<Void, Never>] = [:]
-    @ObservationIgnored private var heartbeat: Timer?
+    @ObservationIgnored private var heartbeat: Heartbeat?
+    /// Events waiting to be stored together, a few seconds at most.
+    @ObservationIgnored private var unsaved: [ActivityEvent] = []
+    @ObservationIgnored private var flush: Alarm?
     /// Events per source since the observed log was last written.
     @ObservationIgnored private var counts: [SourceID: Int] = [:]
     @ObservationIgnored private var lastLog = Date.now
+    /// A meeting or a commit was recorded, or a session changed, since review last ran.
+    @ObservationIgnored private var reviewIsDue = true
     @ObservationIgnored private var lastReview = Date.distantPast
     @ObservationIgnored private var lastPurge = Date.distantPast
     @ObservationIgnored private let live: Bool
 
-    /// `live` false (snapshots) reads nothing.
+    /// `live` false (snapshots) reads nothing and leaves the stored preferences alone.
     init(model: AppModel, store: ActivityStore, live: Bool = true) {
         self.model = model
         self.store = store
         self.live = live
-        let preferences = ActivityPreferences.load()
+        let preferences = ActivityPreferences.load(migrating: live)
         self.preferences = preferences
-        if live { preferences.save() }
         engine = ActivityEngine(configuration: preferences.engine)
         server = ServerSummarizer { @MainActor [weak model] in model?.api }
         summarizers = Summarizers(onDevice: OnDeviceSummarizer(), server: server)
@@ -79,12 +87,8 @@ final class ActivityCenter {
         guard live else { return }
         model.sessionEnded = { [weak self] in self?.sessionEnded($0) }
         notifier.answered = { [weak self] id, action in self?.answer(id, action) }
-        let heartbeat = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        }
-        heartbeat.tolerance = 20
-        RunLoop.main.add(heartbeat, forMode: .common)
-        self.heartbeat = heartbeat
+        flush = Alarm { [weak self] in self?.save() }
+        heartbeat = Heartbeat(every: 60) { [weak self] in self?.tick() }
         restartSources()
         tick()
     }
@@ -106,6 +110,11 @@ final class ActivityCenter {
         if !added.isEmpty { Task { await askPermissions(for: added) } }
     }
 
+    /// A preference as a binding, for Settings.
+    func binding<Value>(_ key: WritableKeyPath<ActivityPreferences, Value>) -> Binding<Value> {
+        Binding(get: { self.preferences[keyPath: key] }, set: { value in self.update { $0[keyPath: key] = value } })
+    }
+
     func isOn(_ source: SourceID) -> Bool { preferences.sources.contains(source) }
 
     func set(_ source: SourceID, _ on: Bool) {
@@ -119,10 +128,7 @@ final class ActivityCenter {
 
     /// The first time a source is turned on, macOS asks for what it needs (and for notifications).
     private func askPermissions(for sources: Set<SourceID>) async {
-        let needed = sources.compactMap(registry.entry).flatMap(\.permissions).filter {
-            if case .automation = $0 { return false }  // per browser, from Settings
-            return true
-        }
+        let needed = sources.compactMap(registry.entry).flatMap(\.permissions).filter(Permissions.asksWhenEnabled)
         for permission in needed + [.notifications] where await Permissions.status(permission) == .notDetermined {
             await Permissions.request(permission)
         }
@@ -147,15 +153,24 @@ final class ActivityCenter {
         }
     }
 
+    /// The engine sees each event at once; the store gets them a few seconds later, together.
     private func consume(_ event: ActivityEvent) {
         guard !preferences.exclusions.excludes(event) else { return }
-        do {
-            try store.record([event])
-        } catch {
-            log.error("recording an event failed")
-        }
+        unsaved.append(event)
+        if unsaved.count == 1 { flush?.set(at: .now.addingTimeInterval(5), tolerance: 5) }
         counts[event.source, default: 0] += 1
+        if event.kind == .meeting || event.kind == .commit { reviewIsDue = true }
         handle(engine.ingest(event, context: context, now: .now))
+    }
+
+    private func save() {
+        guard !unsaved.isEmpty else { return }
+        do {
+            try store.record(unsaved)
+        } catch {
+            log.error("recording events failed")
+        }
+        unsaved = []
     }
 
     private var context: ActivityEngine.Context {
@@ -170,7 +185,12 @@ final class ActivityCenter {
         handle(engine.tick(context: context, now: .now))
         if model.running != nil || engine.span == nil { clearPrompts() }
         if Date.now.timeIntervalSince(lastLog) >= 15 * 60 { writeLog() }
-        if Date.now.timeIntervalSince(lastReview) >= 15 * 60 { reviewUncovered() }
+        let sinceReview = Date.now.timeIntervalSince(lastReview)
+        let configuration = engine.configuration
+        if reviewIsDue && sinceReview >= configuration.reviewsEvery || sinceReview >= configuration.reviewsAtLeastEvery
+        {
+            reviewUncovered()
+        }
         if Date.now.timeIntervalSince(lastPurge) >= 6 * 3600 {
             lastPurge = .now
             try? store.purge(before: .now.addingTimeInterval(-Double(preferences.retentionDays) * 86_400))
@@ -180,36 +200,33 @@ final class ActivityCenter {
     // MARK: Proposals
 
     private func handle(_ proposals: [Proposal]) {
+        var suggestions: [Suggestion] = []
         for proposal in proposals {
             switch proposal {
-            case .start(let start): show(ActivityPrompt(kind: .start, proposal: start))
-            case .untracked(let start): show(ActivityPrompt(kind: .untracked, proposal: start))
-            case .idle(let entry, let start, let end, let reason):
-                let why =
+            case .start(let start): show(ActivityPrompt(proposal: start, untracked: false))
+            case .untracked(let start): show(ActivityPrompt(proposal: start, untracked: true))
+            case .idle(var suggestion, let reason):
+                suggestion.detail =
                     switch reason {
                     case .noInput: String(localized: "No input")
                     case .screenLocked: String(localized: "Screen locked")
                     case .asleep: String(localized: "Mac asleep")
                     }
-                propose(
-                    Suggestion(
-                        kind: .idle, key: "idle:\(entry.id):\(Int(start.timeIntervalSince1970))", start: start,
-                        end: end, projectId: entry.projectId, title: entry.displayTitle, detail: why))
-            case .longTimer(let entry):
-                propose(
-                    Suggestion(
-                        kind: .longTimer, key: "long:\(entry.id):\(model.workingDay.day(of: .now))",
-                        start: entry.startedAt, end: .now, projectId: entry.projectId, title: entry.displayTitle,
-                        detail: String(
-                            localized:
-                                "Still running since \(Display.dayAndTime(entry.startedAt, zone: model.timeZone))")
-                    ))
+                suggestions.append(worded(suggestion))
+            case .longTimer(var suggestion):
+                suggestion.detail = String(
+                    localized: "Still running since \(Display.dayAndTime(suggestion.start, zone: model.timeZone))")
+                suggestions.append(worded(suggestion))
             }
         }
+        model.propose(suggestions)
     }
 
-    private func propose(_ suggestion: Suggestion) {
-        if (try? store.propose(suggestion)) == true { model.reload() }
+    /// A session without a description still needs a title.
+    private func worded(_ suggestion: Suggestion) -> Suggestion {
+        var suggestion = suggestion
+        if suggestion.title.isEmpty { suggestion.title = String(localized: "No description") }
+        return suggestion
     }
 
     private func show(_ prompt: ActivityPrompt) {
@@ -226,32 +243,23 @@ final class ActivityCenter {
 
     /// "Activity in Hybird · Ellie since 14:05", "Working 45 min without a timer".
     func headline(_ prompt: ActivityPrompt) -> String {
-        let since = Display.time(prompt.proposal.since, zone: model.timeZone)
-        switch prompt.kind {
-        case .start:
-            return String(localized: "Activity in \(model.label(prompt.proposal.projectId)) since \(since)")
-        case .untracked:
+        if prompt.untracked {
             let minutes = Int(Date.now.timeIntervalSince(prompt.proposal.since) / 60)
             return String(localized: "Working \(minutes) min without a timer")
         }
+        let since = Display.time(prompt.proposal.since, zone: model.timeZone)
+        return String(localized: "Activity in \(model.label(prompt.proposal.projectId)) since \(since)")
     }
 
     /// Under the headline: the folder the activity is in, or the project a reminder would start.
     func detail(_ prompt: ActivityPrompt) -> String {
-        switch prompt.kind {
-        case .start:
-            return prompt.proposal.folder.map { String(localized: "In the \($0) folder") }
-                ?? model.label(prompt.proposal.projectId)
-        case .untracked:
-            return project(of: prompt).map(model.label) ?? String(localized: "No project")
-        }
+        if prompt.untracked { return project(of: prompt).map(model.label) ?? String(localized: "No project") }
+        return prompt.proposal.folder.map { String(localized: "In the \($0) folder") }
+            ?? model.label(prompt.proposal.projectId)
     }
 
-    /// A connected service's name ("GitHub" for "github").
-    func providerName(_ id: String) -> String {
-        let known = ["github": "GitHub", "gitlab": "GitLab", "clickup": "ClickUp"]
-        return connectors?.first { $0.id == id }?.name ?? known[id] ?? id.capitalized
-    }
+    /// A connected service's name as the server gives it, else its identifier.
+    func providerName(_ id: String) -> String { connectors?.first { $0.id == id }?.name ?? id }
 
     /// "Start from 14:05".
     func action(_ prompt: ActivityPrompt) -> String {
@@ -265,7 +273,7 @@ final class ActivityCenter {
     }
 
     func notNow(_ prompt: ActivityPrompt) {
-        engine.holdBack(prompt.proposal, untracked: prompt.kind == .untracked, now: .now)
+        engine.holdBack(prompt.proposal, untracked: prompt.untracked, now: .now)
         prompts.removeAll { $0.id == prompt.id }
         notifier.remove(prompt.id)
     }
@@ -276,19 +284,12 @@ final class ActivityCenter {
     }
 
     private func answer(_ id: String, _ action: Notifier.Action) {
+        if action == .open { return PaletteWindow.shared.show() }
         if let prompt = prompts.first(where: { $0.id == id }) {
-            switch action {
-            case .primary: accept(prompt)
-            case .dismiss: notNow(prompt)
-            case .open: PaletteWindow.shared.show(model: model, activity: self)
-            }
+            if action == .primary { accept(prompt) } else { notNow(prompt) }
         } else if let review, id == Self.describeNotification {
-            switch action {
-            case .primary:
-                if case .ready(let summary, _) = review.state { accept(review, title: summary.title) }
-            case .dismiss: skip(review)
-            case .open: PaletteWindow.shared.show(model: model, activity: self)
-            }
+            if action == .dismiss { return skip() }
+            if case .ready(let summary, _) = review.state { accept(review, title: summary.title) }
         }
     }
 
@@ -296,7 +297,9 @@ final class ActivityCenter {
 
     private func reviewUncovered() {
         lastReview = .now
-        let window = DateInterval(start: .now.addingTimeInterval(-7 * 86_400), end: .now)
+        reviewIsDue = false
+        save()
+        let window = DateInterval(start: .now.addingTimeInterval(-ActivityEngine.lookback), end: .now)
         guard
             let events = try? store.events(in: window, kinds: [.meeting, .commit])
                 .filter({ preferences.sources.contains($0.source) }), !events.isEmpty,
@@ -309,45 +312,45 @@ final class ActivityCenter {
                 clients: model.clients, recent: model.recent
             ).0
         }
-        var proposed = false
-        for work in found {
-            let detail =
-                work.kind == .commits
-                ? String(localized: "\(work.count) commits in \(work.place ?? "")")
-                : String(localized: "From your calendar")
-            let title = work.title.isEmpty ? String(localized: "Calendar event") : work.title
-            let suggestion = Suggestion(
-                kind: work.kind, key: work.key, start: work.interval.start, end: work.interval.end,
-                projectId: work.projectId, title: title, detail: detail)
-            proposed = (try? store.propose(suggestion)) == true || proposed
-        }
-        if proposed { model.reload() }
+        model.propose(
+            found.map { work in
+                let words = registry.entry(work.source)?.words(for: work) ?? (title: work.title, detail: "")
+                return work.suggestion(title: words.title, detail: words.detail)
+            })
     }
 
-    // MARK: Observed log
+    // MARK: Observed log and what was recorded
 
-    /// One line per source that read something since the last line.
+    /// One line per source that read something since the last lines.
     private func writeLog() {
         lastLog = .now
-        for (source, count) in counts.sorted(by: { $0.key.rawValue < $1.key.rawValue }) where count > 0 {
+        let lines = counts.sorted(by: { $0.key.rawValue < $1.key.rawValue }).filter { $0.value > 0 }.map {
+            source, count in
             let name = registry.entry(source)?.title ?? source.rawValue
-            try? store.observe(ObservedActivity(source: source, summary: String(localized: "\(name): \(count) events")))
+            return ObservedActivity(source: source, summary: String(localized: "\(name): \(count) events"))
         }
         counts = [:]
-        observations = (try? store.observations()) ?? []
+        guard !lines.isEmpty else { return }
+        try? store.observe(lines)
+        let latest = (try? store.observations()) ?? []
+        if latest != observations { observations = latest }
     }
 
-    /// The last events recorded, for Settings.
-    func latestEvents() -> [ActivityEvent] { (try? store.latestEvents(limit: 50)) ?? [] }
-
-    func lastActivity(in folder: WorkFolder) -> Date? { try? store.lastActivity(in: folder) }
+    /// Reads what Settings shows of the recorded activity.
+    func loadRecorded() {
+        save()
+        latestEvents = (try? store.latestEvents(limit: 50)) ?? []
+        folderActivity = (try? store.lastActivity(in: preferences.folders)) ?? [:]
+    }
 
     /// Forgets the raw events, the observed log and every suggestion not accepted.
     func clear() {
-        try? store.clear()
+        unsaved = []
         counts = [:]
         observations = []
-        model.reload()
+        latestEvents = []
+        folderActivity = [:]
+        model.clearActivity()
     }
 
     // MARK: Settings status
@@ -355,10 +358,7 @@ final class ActivityCenter {
     func refreshPermissions() async {
         var all: [Permission] = [.notifications]
         for entry in registry.entries where preferences.sources.contains(entry.id) {
-            all += entry.permissions.filter {
-                if case .automation(let bundleID) = $0 { return Permissions.isInstalled(bundleID) }
-                return true
-            }
+            all += entry.permissions.filter(Permissions.isApplicable)
         }
         var statuses: [Permission: PermissionStatus] = [:]
         for permission in all { statuses[permission] = await Permissions.status(permission) }
@@ -393,41 +393,31 @@ final class ActivityCenter {
     private func sessionEnded(_ entry: TimeEntry) {
         engine.timerStopped(projectId: entry.projectId, at: entry.endedAt ?? .now)
         clearPrompts()
-        guard preferences.describesOnStop, let end = entry.endedAt, end.timeIntervalSince(entry.startedAt) >= 5 * 60,
-            !entry.isBilled
+        reviewIsDue = true
+        guard preferences.describesOnStop, let end = entry.endedAt,
+            end.timeIntervalSince(entry.startedAt) >= engine.configuration.describesAfter, !entry.isBilled
         else { return }
         review = DescriptionReview(entry: entry, state: .writing)
         Task { await describe(entry, until: end) }
     }
 
+    /// Fetches what the request rests on (one read of the week's events, the connected services' events, the
+    /// earlier sessions) and asks the summarizers.
     private func describe(_ entry: TimeEntry, until end: Date) async {
-        let interval = DateInterval(start: entry.startedAt, end: end)
-        let local = (try? store.events(in: interval)) ?? []
-        let remote = (try? await model.api?.activityEvents(in: interval, projectId: entry.projectId)) ?? []
-        var hints = ThreadHints(local)
-        hints.formUnion(
-            ThreadHints(
-                issues: Set(remote.compactMap { $0.hints.issue?.uppercased() }),
-                branches: Set(
-                    remote.compactMap { event in
-                        event.hints.branch.flatMap { branch in
-                            event.hints.repository.map {
-                                "\($0.split(separator: "/").last ?? "")@\(branch)".lowercased()
-                            }
-                        }
-                    }),
-                repositories: Set(remote.compactMap { $0.hints.repository?.split(separator: "/").last?.lowercased() })))
+        save()
+        let lookback = DateInterval(start: entry.startedAt.addingTimeInterval(-ActivityEngine.lookback), end: end)
+        let events = (try? store.events(in: lookback)) ?? []
+        let local = events.filter { $0.end >= entry.startedAt && $0.start < end }
+        let remote =
+            (try? await model.api?.activityEvents(
+                in: DateInterval(start: entry.startedAt, end: end), projectId: entry.projectId)) ?? []
+        let earlier = ((try? model.store.entries(in: DateInterval(start: lookback.start, end: entry.startedAt))) ?? [])
+            .filter { $0.id != entry.id }.suffix(30)
         let request = SummaryRequest(
-            interval: interval, projectId: entry.projectId, entryId: entry.id, project: model.label(entry.projectId),
+            session: entry, end: end, project: model.label(entry.projectId),
             language: model.client(ofProject: entry.projectId)?.language ?? Locale.current.language.languageCode?
                 .identifier ?? "en",
-            local: local.compactMap(TimelineItem.init),
-            remote: remote.map {
-                TimelineItem(
-                    start: $0.at, end: $0.endAt, kind: .connector($0.provider), subject: $0.provider, detail: $0.title,
-                    url: $0.url)
-            },
-            earlier: WorkThread.continued(by: hints, projectId: entry.projectId, among: earlierSessions(before: entry)),
+            local: local, remote: remote, earlier: EarlierSession.sessions(Array(earlier), events: events),
             zone: model.timeZone)
         let result = await summarizers.summarize(request, preference: preferences.summarizer)
         serverUnavailability = await server.unavailability()
@@ -440,28 +430,14 @@ final class ActivityCenter {
         if !isOnScreen {
             notifier.post(
                 Self.describeNotification, .describe, title: String(localized: "Describe the session"),
-                body: "\(summary.title)\n\(Display.duration(interval.duration)) · \(model.label(entry.projectId))")
-        }
-    }
-
-    /// The last week's described sessions, with what their activity hints at.
-    private func earlierSessions(before entry: TimeEntry) -> [EarlierSession] {
-        let window = DateInterval(start: entry.startedAt.addingTimeInterval(-7 * 86_400), end: entry.startedAt)
-        let entries = ((try? model.store.entries(in: window)) ?? [])
-            .filter { $0.id != entry.id && !$0.title.isEmpty && $0.endedAt != nil }
-            .suffix(30)
-        return entries.map { earlier in
-            let events = (try? store.events(in: DateInterval(start: earlier.startedAt, end: earlier.endedAt!))) ?? []
-            return EarlierSession(
-                entryId: earlier.id, title: earlier.title, projectId: earlier.projectId, end: earlier.endedAt!,
-                hints: ThreadHints(events))
+                body: "\(summary.title)\n\(Display.duration(request.interval.duration)) · \(request.project)")
         }
     }
 
     /// Records the description through the model, on the session as it is now.
     func accept(_ review: DescriptionReview, title: String) {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        dismissReview()
+        skip()
         guard !title.isEmpty, let current = try? model.store.entry(review.entry.id), current.deletedAt == nil,
             !current.isBilled
         else { return }
@@ -470,15 +446,14 @@ final class ActivityCenter {
 
     /// Opens the session form with the proposal in it.
     func edit(_ review: DescriptionReview) {
-        dismissReview()
+        skip()
         guard var current = try? model.store.entry(review.entry.id), current.deletedAt == nil else { return }
         if case .ready(let summary, _) = review.state { current.title = summary.title }
         model.edit(current)
     }
 
-    func skip(_ review: DescriptionReview) { dismissReview() }
-
-    private func dismissReview() {
+    /// Drops the proposed description.
+    func skip() {
         review = nil
         notifier.remove(Self.describeNotification)
     }
@@ -495,6 +470,8 @@ final class ActivityCenter {
                         title: "Finished the onboarding flow",
                         continues: earlier.map { .init(entryId: $0.id, title: $0.title) },
                         sources: [.init(provider: "github", title: "Onboarding flow #42")]), by: .onDevice))
+            connectors = try? JSONDecoder.ballast.decode(
+                [Connector].self, from: Data(#"[{ "id": "github", "name": "GitHub", "connected": true }]"#.utf8))
             preferences.sources = Set(registry.entries.map(\.id))
             preferences.folders = [WorkFolder(path: NSHomeDirectory() + "/Code/hybird", projectId: stopped.projectId)]
             preferences.rules = [
@@ -502,9 +479,9 @@ final class ActivityCenter {
             ]
             prompts = [
                 ActivityPrompt(
-                    kind: .start,
                     proposal: StartProposal(
-                        projectId: stopped.projectId, since: .now.addingTimeInterval(-25 * 60), folder: "hybird"))
+                        projectId: stopped.projectId, since: .now.addingTimeInterval(-25 * 60), folder: "hybird"),
+                    untracked: false)
             ]
         }
     #endif

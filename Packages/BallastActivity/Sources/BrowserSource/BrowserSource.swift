@@ -1,5 +1,6 @@
 import ActivityKit
 import AppKit
+import ApplicationServices
 import Permissions
 import SourceSupport
 
@@ -8,12 +9,13 @@ extension SourceID {
 }
 
 /// The front tab of Safari, Chrome, Arc, Brave or Edge: its address (without query or fragment) and title,
-/// through Apple Events the user allowed per browser. Asked only while a browser is in front, every 15 seconds
-/// at most; private windows and excluded sites are skipped.
+/// through Apple Events the user allowed per browser. Read when the tab may have changed: the browser coming to
+/// the front, its window or its title changing (Accessibility, when allowed; else every 15 seconds while it is in
+/// front). Never while the user is away; private windows and excluded sites are skipped.
 @MainActor
 public final class BrowserSource: ActivitySource {
     public static let id = SourceID.browser
-    public static var permissions: [Permission] { adapters.map { .automation(bundleID: $0.bundleID) } }
+    public static var permissions: [Permission] { Browser.all.map { .automation(bundleID: $0.bundleID) } }
 
     struct Tab: Equatable, Sendable {
         var bundleID: String
@@ -25,11 +27,15 @@ public final class BrowserSource: ActivitySource {
     private let exclusions: Exclusions
     private let runner = ScriptRunner()
     private var recorder = FocusRecorder<Tab>()
-    private var emit: ((Tab, DateInterval)?) -> Void = { _ in }
+    private var emit: (Tab, DateInterval) -> Void = { _, _ in }
     private var frontmost: FrontmostApp?
     private var presence: Presence?
+    private var focused: FocusedWindow?
     private var poll: Heartbeat?
-    private var browser: (adapter: any BrowserAdapter, name: String)?
+    private var cut: Alarm?
+    private var browser: (browser: Browser, name: String)?
+    /// Browsers whose Apple Events the user allowed: asked once, again only when a script is refused.
+    private var allowed: Set<String> = []
     private var reading = false
 
     public init(context: SourceContext) {
@@ -38,14 +44,18 @@ public final class BrowserSource: ActivitySource {
 
     public func start() -> AsyncStream<ActivityEvent> {
         AsyncStream { continuation in
-            emit = { ended in
-                guard let (tab, interval) = ended else { return }
+            emit = { tab, interval in
                 continuation.yield(
                     ActivityEvent(
                         source: Self.id, kind: .focus, start: interval.start, end: interval.end, app: tab.bundleID,
                         appName: tab.appName, title: tab.title, url: tab.url,
                         hints: Hints(issue: HintReader.issue(in: tab.title) ?? HintReader.issue(in: tab.url))))
             }
+            cut = Alarm { [weak self] in
+                guard let self else { return }
+                record(recorder.tick(at: .now, lastInput: Input.lastInput()))
+            }
+            focused = FocusedWindow { [weak self] _, _ in self?.read() }
             frontmost = FrontmostApp { [weak self] in self?.frontmostChanged($0) }
             presence = Presence(away: { [weak self] _ in self?.show(nil) }, back: { [weak self] in self?.read() })
             continuation.onTermination = { _ in Task { @MainActor in self.stop() } }
@@ -53,52 +63,68 @@ public final class BrowserSource: ActivitySource {
     }
 
     private func frontmostChanged(_ app: NSRunningApplication?) {
-        let adapter = Self.adapters.first { $0.bundleID == app?.bundleIdentifier }
-        browser = adapter.map { ($0, app?.localizedName ?? $0.bundleID) }
-        poll?.stop()
+        let known = Browser.all.first { $0.bundleID == app?.bundleIdentifier }
         poll = nil
-        guard adapter != nil, !exclusions.excludes(app: adapter!.bundleID) else { return show(nil) }
-        read()
-        poll = Heartbeat(every: 15) { [weak self] in self?.read() }
+        guard let known, let app, !exclusions.excludes(app: known.bundleID) else {
+            browser = nil
+            focused?.follow(nil)
+            return show(nil)
+        }
+        browser = (known, app.localizedName ?? known.bundleID)
+        if AXIsProcessTrusted() {
+            // Follows the window and its title: reads at once, then on each change.
+            focused?.follow(app)
+        } else {
+            read()
+            poll = Heartbeat(every: 15) { [weak self] in self?.read() }
+        }
     }
 
     private func read() {
-        guard let browser, !reading else { return }
+        guard let browser, !reading, Input.quietSeconds() < 60 else { return }
+        let bundleID = browser.browser.bundleID
         reading = true
         Task {
             defer { reading = false }
             // Never prompt from here: the user allows each browser in Settings.
-            guard await Permissions.status(.automation(bundleID: browser.adapter.bundleID)) == .granted,
-                let answer = await runner.run(browser.adapter),
-                self.browser?.adapter.bundleID == browser.adapter.bundleID
-            else { return }
-            let lines = answer.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-            guard let url = HintReader.sanitized(lines.first.map(String.init)),
-                URL(string: url)?.host().map({ !exclusions.excludes(host: $0) }) == true
-            else { return show(nil) }
-            let title = lines.count > 1 ? String(lines[1].prefix(300)) : ""
-            show(Tab(bundleID: browser.adapter.bundleID, appName: browser.name, url: url, title: title))
+            if !allowed.contains(bundleID) {
+                guard await Permissions.status(.automation(bundleID: bundleID)) == .granted else { return }
+                allowed.insert(bundleID)
+            }
+            let answer = await runner.run(browser.browser)
+            guard self.browser?.browser.bundleID == bundleID else { return }
+            switch answer {
+            case .refused:
+                allowed.remove(bundleID)
+                return show(nil)
+            case .nothing:
+                return show(nil)
+            case .tab(let text):
+                let lines = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+                guard let url = HintReader.sanitized(lines.first.map(String.init)),
+                    URL(string: url)?.host().map({ !exclusions.excludes(host: $0) }) == true
+                else { return show(nil) }
+                let title = lines.count > 1 ? String(lines[1].prefix(300)) : ""
+                show(Tab(bundleID: bundleID, appName: browser.name, url: url, title: title))
+            }
         }
     }
 
-    /// A new tab ends the last one's stretch; the same tab still ends a long stretch (each poll is a tick).
-    private func show(_ tab: Tab?) {
-        let lastInput = Input.lastInput()
-        if let ended = recorder.show(tab, at: .now, lastInput: lastInput) {
-            emit(ended)
-        } else {
-            emit(recorder.tick(at: .now, lastInput: lastInput))
-        }
+    private func show(_ tab: Tab?) { record(recorder.show(tab, at: .now, lastInput: Input.lastInput())) }
+
+    /// Emits the stretch that ended and sets the alarm for the next cut.
+    private func record(_ ended: (Tab, DateInterval)?) {
+        if let (tab, interval) = ended { emit(tab, interval) }
+        if let next = recorder.nextCut { cut?.set(at: next, tolerance: 30) } else { cut?.cancel() }
     }
 
     private func stop() {
         show(nil)
-        frontmost?.stop()
-        presence?.stop()
-        poll?.stop()
         frontmost = nil
         presence = nil
+        focused = nil
         poll = nil
+        cut = nil
     }
 }
 
@@ -106,20 +132,31 @@ public final class BrowserSource: ActivitySource {
 /// Scripts are compiled once, when their browser is first in front (compiling for a missing app would ask
 /// where it is).
 private final class ScriptRunner: @unchecked Sendable {
+    enum Answer: Sendable {
+        case tab(String)
+        /// No window, a private window, or the browser didn't answer.
+        case nothing
+        /// The user took the permission back (errAEEventNotPermitted).
+        case refused
+    }
+
     private let queue = DispatchQueue(label: "fr.mathislambert.Ballast.browser", qos: .utility)
     /// Touched only on `queue`.
     private var compiled: [String: NSAppleScript] = [:]
 
-    func run(_ adapter: any BrowserAdapter) async -> String? {
+    func run(_ browser: Browser) async -> Answer {
         await withCheckedContinuation { continuation in
             queue.async {
-                let script =
-                    self.compiled[adapter.bundleID]
-                    ?? NSAppleScript(source: "with timeout of 2 seconds\n\(adapter.script)\nend timeout")
-                self.compiled[adapter.bundleID] = script
+                let script = self.compiled[browser.bundleID] ?? NSAppleScript(source: browser.script)
+                self.compiled[browser.bundleID] = script
                 var error: NSDictionary?
                 let result = script?.executeAndReturnError(&error).stringValue
-                continuation.resume(returning: error == nil && result?.isEmpty == false ? result : nil)
+                if let error {
+                    let refused = (error[NSAppleScript.errorNumber] as? Int) == -1743
+                    continuation.resume(returning: refused ? .refused : .nothing)
+                } else {
+                    continuation.resume(returning: result.map { $0.isEmpty ? .nothing : .tab($0) } ?? .nothing)
+                }
             }
         }
     }

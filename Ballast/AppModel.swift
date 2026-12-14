@@ -24,7 +24,7 @@ final class AppModel {
     }
 
     let store: LocalStore
-    /// Suggestions to review (written by `ActivityCenter`, settled here).
+    /// Suggestions to review: proposed by `ActivityCenter` through `propose`, settled here.
     let activityStore: ActivityStore
     private(set) var account: OAuth.Account?
     /// The signed-in server's API.
@@ -312,6 +312,26 @@ final class AppModel {
     }
 
     func dismiss(_ suggestion: Suggestion) { perform { try activityStore.settle(suggestion.id, as: .dismissed) } }
+
+    /// Adds what activity proposes, unless the same was proposed before; reloads when something was new.
+    func propose(_ suggestions: [Suggestion]) {
+        guard !suggestions.isEmpty else { return }
+        do {
+            if try activityStore.propose(suggestions) > 0 { reload() }
+        } catch {
+            log.error("proposing suggestions failed")
+        }
+    }
+
+    /// Forgets the raw activity, the observed log and the suggestions not accepted.
+    func clearActivity() {
+        do {
+            try activityStore.clear()
+        } catch {
+            log.error("clearing activity failed")
+        }
+        reload()
+    }
 
     /// An idle stretch while the timer ran: keep it, take it out (the session ends when it began and a new one
     /// starts when it ended), or stop the timer when it began.

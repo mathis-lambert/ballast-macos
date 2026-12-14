@@ -38,48 +38,30 @@ struct ActivityPreferences: Codable, Equatable {
     var attribution: Attribution { Attribution(folders: folders, rules: rules) }
     var context: SourceContext { SourceContext(folders: folders, exclusions: exclusions) }
 
-    init() {}
-
-    // A value saved by an earlier version lacks the newer keys: each falls back to its default.
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let defaults = ActivityPreferences()
-        sources = try c.decodeIfPresent(Set<SourceID>.self, forKey: .sources) ?? defaults.sources
-        folders = try c.decodeIfPresent([WorkFolder].self, forKey: .folders) ?? defaults.folders
-        rules = try c.decodeIfPresent([AttributionRule].self, forKey: .rules) ?? defaults.rules
-        exclusions = try c.decodeIfPresent(Exclusions.self, forKey: .exclusions) ?? defaults.exclusions
-        pausedUntil = try c.decodeIfPresent(Date.self, forKey: .pausedUntil)
-        retentionDays = try c.decodeIfPresent(Int.self, forKey: .retentionDays) ?? defaults.retentionDays
-        idleMinutes = try c.decodeIfPresent(Int.self, forKey: .idleMinutes) ?? defaults.idleMinutes
-        proposesStarts = try c.decodeIfPresent(Bool.self, forKey: .proposesStarts) ?? defaults.proposesStarts
-        untrackedMinutes =
-            c.contains(.untrackedMinutes)
-            ? try c.decodeIfPresent(Int.self, forKey: .untrackedMinutes) : defaults.untrackedMinutes
-        asksAboutLongTimers =
-            try c.decodeIfPresent(Bool.self, forKey: .asksAboutLongTimers) ?? defaults.asksAboutLongTimers
-        describesOnStop = try c.decodeIfPresent(Bool.self, forKey: .describesOnStop) ?? defaults.describesOnStop
-        summarizer = try c.decodeIfPresent(SummarizerKind.self, forKey: .summarizer)
-    }
-
     // MARK: Storage
 
     private static let key = "activity.preferences"
 
-    static func load(from defaults: UserDefaults = .standard) -> ActivityPreferences {
+    /// The saved preferences, else the earlier version's settings: `migrating`, they are saved as preferences
+    /// and the old keys forgotten (snapshot runs leave them alone).
+    static func load(from defaults: UserDefaults = .standard, migrating: Bool) -> ActivityPreferences {
         if let data = defaults.data(forKey: key),
             let preferences = try? JSONDecoder().decode(ActivityPreferences.self, from: data)
         {
             return preferences
         }
-        return legacy(defaults)
+        let preferences = legacy(defaults)
+        if migrating {
+            preferences.save(to: defaults)
+            for key in ["activity.enabled", "activity.idleMinutes", "activity.repositories"] {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        return preferences
     }
 
-    /// Saves, and forgets the earlier version's settings it replaces.
     func save(to defaults: UserDefaults = .standard) {
         defaults.set(try? JSONEncoder().encode(self), forKey: Self.key)
-        for key in ["activity.enabled", "activity.idleMinutes", "activity.repositories"] {
-            defaults.removeObject(forKey: key)
-        }
     }
 
     /// The settings of the version before sources became modules: idle, long timer, calendar and commits

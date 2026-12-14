@@ -87,9 +87,25 @@ public enum Permissions {
         if let url = URL(string: "x-apple.systempreferences:\(pane)") { NSWorkspace.shared.open(url) }
     }
 
-    /// Whether an app is installed, so only the browsers on this Mac are listed.
-    public static func isInstalled(_ bundleID: String) -> Bool {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+    /// Whether a permission applies on this Mac: a browser's only when it is installed. Settings lists only
+    /// these, and only these are checked.
+    public static func isApplicable(_ permission: Permission) -> Bool {
+        guard case .automation(let bundleID) = permission else { return true }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+    }
+
+    /// Whether turning a source on asks for it at once. Automation is asked per browser, from Settings: asking
+    /// launches the browser.
+    public static func asksWhenEnabled(_ permission: Permission) -> Bool {
+        if case .automation = permission { return false }
+        return true
+    }
+
+    /// An app's name as Finder shows it ("Google Chrome"), or its bundle identifier when it isn't installed.
+    public static func appName(_ bundleID: String) -> String {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map {
+            FileManager.default.displayName(atPath: $0.path).replacing(".app", with: "")
+        } ?? bundleID
     }
 
     /// `AEDeterminePermissionToAutomateTarget` blocks while the prompt shows: off the main thread.

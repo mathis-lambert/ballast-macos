@@ -24,10 +24,10 @@ struct BallastApp: App {
         #endif
         let activity = ActivityCenter(model: model, store: model.activityStore, live: !snapshot)
         _activity = State(initialValue: activity)
+        PaletteWindow.shared.configure(model: model, activity: activity)
         model.present = Presenter(
-            toast: { HUDWindow.shared.show($0) },
-            editor: { PaletteWindow.shared.show(model: model, activity: activity, editor: $0) })
-        _hotkeys = State(initialValue: Hotkeys(model: model, activity: activity, live: !snapshot))
+            toast: { HUDWindow.shared.show($0) }, editor: { PaletteWindow.shared.show(editor: $0) })
+        _hotkeys = State(initialValue: Hotkeys(model: model, live: !snapshot))
         AppDelegate.model = model
         #if DEBUG
             Snapshot.startIfRequested(model: model, activity: activity)

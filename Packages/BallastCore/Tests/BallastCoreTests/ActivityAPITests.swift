@@ -48,7 +48,7 @@ private func api(_ transport: Canned) -> BallastAPI {
         #expect(connectors[2].status?.rawValue == "rate_limited")
     }
 
-    @Test func eventsDecodeUnknownKindsAndProviders() async throws {
+    @Test func eventsDecodeWhateverTheirKindAndKeepOnlyAReadableProject() async throws {
         let transport = Canned(
             """
             { "data": { "events": [
@@ -65,9 +65,9 @@ private func api(_ transport: Canned) -> BallastAPI {
             in: DateInterval(start: from, duration: 3600 * 8),
             projectId: UUID(uuidString: "6B0F3C1E-2F6B-4B8E-9D55-1F2A3B4C5D6E"))
         #expect(events.count == 2)
-        #expect(events[0].kind == .pullRequest && events[0].hints.issue == "ENG-142")
+        #expect(events.map(\.provider) == ["github", "figma"] && events[0].hints.issue == "ENG-142")
         #expect(events[0].projectId == UUID(uuidString: "6b0f3c1e-2f6b-4b8e-9d55-1f2a3b4c5d6e"))
-        #expect(events[1].kind.rawValue == "design_review" && events[1].projectId == nil && events[1].url == nil)
+        #expect(events[1].projectId == nil && events[1].hints == ConnectorEvent.Hints() && events[1].endAt == nil)
         let query = URLComponents(url: transport.request!.url!, resolvingAgainstBaseURL: false)!.queryItems!
         #expect(query.first { $0.name == "projectId" }?.value == "6b0f3c1e-2f6b-4b8e-9d55-1f2a3b4c5d6e")
         #expect(query.first { $0.name == "from" }?.value == "2026-12-14T08:00:00.000Z")
@@ -87,7 +87,7 @@ private func api(_ transport: Canned) -> BallastAPI {
                 from: from, to: from.addingTimeInterval(3600), projectId: nil, entryId: nil, timeline: nil))
         #expect(answer.title == "Finished the onboarding flow")
         #expect(answer.continues?.title == "Started the onboarding flow")
-        #expect(answer.sources.map(\.kind.rawValue) == ["pull_request", "huddle"])
+        #expect(answer.sources.map(\.provider) == ["github", "slack"])
         let body = try JSONSerialization.jsonObject(with: transport.request!.httpBody!) as! [String: Any]
         #expect(body["local"] == nil)
         #expect(body["from"] as? String == "2026-12-14T14:00:00.000Z")

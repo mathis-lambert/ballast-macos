@@ -273,39 +273,31 @@ final class PaletteController {
         if let review = activity.review {
             let entry = review.entry
             let length = Display.duration(entry.seconds())
-            switch review.state {
-            case .writing:
-                items.append(
-                    PaletteItem(
-                        id: "describe", section: .review, title: String(localized: "Writing a description…"),
-                        subtitle: "\(length) · \(model.label(entry.projectId))", symbol: "text.append",
-                        tint: Theme.accent, keywords: "describe description",
-                        actions: [
-                            PaletteAction(id: "skip", title: String(localized: "Skip"), symbol: "xmark", key: .delete) {
-                                [unowned self] in activity.skip(review)
-                            }
-                        ]))
-            case .ready(let summary, _):
-                let continues = summary.continues.map { String(localized: "Continues “\($0.title)”") }
-                items.append(
-                    PaletteItem(
-                        id: "describe", section: .review, title: summary.title,
-                        subtitle: [continues, length, model.label(entry.projectId)].compactMap { $0 }
-                            .joined(separator: " · "),
-                        symbol: "text.append", tint: Theme.accent, keywords: "describe description",
-                        actions: [
-                            PaletteAction(
-                                id: "accept", title: String(localized: "Use this description"), symbol: "checkmark"
-                            ) { [unowned self] in activity.accept(review, title: summary.title) },
-                            PaletteAction(id: "edit", title: String(localized: "Edit…"), symbol: "pencil", key: .edit) {
-                                [unowned self] in
-                                activity.edit(review)
-                            },
-                            PaletteAction(id: "skip", title: String(localized: "Skip"), symbol: "xmark", key: .delete) {
-                                [unowned self] in activity.skip(review)
-                            },
-                        ]))
+            let skip = PaletteAction(id: "skip", title: String(localized: "Skip"), symbol: "xmark", key: .delete) {
+                [unowned self] in activity.skip()
             }
+            var title = String(localized: "Writing a description…")
+            var continues: String?
+            var actions = [skip]
+            if case .ready(let summary, _) = review.state {
+                title = summary.title
+                continues = summary.continues.map { String(localized: "Continues “\($0.title)”") }
+                actions.insert(
+                    contentsOf: [
+                        PaletteAction(
+                            id: "accept", title: String(localized: "Use this description"), symbol: "checkmark"
+                        ) { [unowned self] in activity.accept(review, title: summary.title) },
+                        PaletteAction(id: "edit", title: String(localized: "Edit…"), symbol: "pencil", key: .edit) {
+                            [unowned self] in activity.edit(review)
+                        },
+                    ], at: 0)
+            }
+            items.append(
+                PaletteItem(
+                    id: "describe", section: .review, title: title,
+                    subtitle: [continues, length, model.label(entry.projectId)].compactMap { $0 }
+                        .joined(separator: " · "),
+                    symbol: "text.append", tint: Theme.accent, keywords: "describe description", actions: actions))
         }
         for prompt in activity.prompts {
             items.append(
@@ -361,7 +353,7 @@ final class PaletteController {
                         id: "keepRunning", title: String(localized: "Keep running"), symbol: "play", key: .delete
                     ) { [unowned self] in model.dismiss(suggestion) },
                 ]
-            case .calendar, .commits:
+            case .uncovered:
                 let edit = PaletteAction(
                     id: "review", title: String(localized: "Review and add…"), symbol: "pencil", key: .edit
                 ) { [unowned self] in open(EntryEditorRequest(suggestion)) }
@@ -379,7 +371,7 @@ final class PaletteController {
             return PaletteItem(
                 id: "suggestion-\(suggestion.id)", section: .review, title: suggestion.title,
                 subtitle: [when, suggestion.detail].filter { !$0.isEmpty }.joined(separator: " · "),
-                symbol: Self.symbol(suggestion.kind), tint: Self.tint(suggestion.kind),
+                symbol: symbol(suggestion), tint: tint(suggestion),
                 accessory: Display.duration(suggestion.interval.duration),
                 keywords: "review suggestion", actions: actions)
         }
@@ -570,21 +562,21 @@ final class PaletteController {
         }
     }
 
-    static func symbol(_ kind: Suggestion.Kind) -> String {
-        switch kind {
+    /// The engine's own kinds have their mark; uncovered work takes its source's.
+    private func symbol(_ suggestion: Suggestion) -> String {
+        switch suggestion.kind {
         case .idle: "moon.zzz.fill"
         case .longTimer: "hourglass"
-        case .calendar: "calendar"
-        case .commits: "arrow.triangle.branch"
+        case .uncovered: suggestion.source.flatMap { activity.registry.entry($0)?.symbol } ?? "tray"
         }
     }
 
-    static func tint(_ kind: Suggestion.Kind) -> Color {
-        switch kind {
+    private func tint(_ suggestion: Suggestion) -> Color {
+        switch suggestion.kind {
         case .idle: ProjectTint.color("indigo")
         case .longTimer: Theme.warning
-        case .calendar: ProjectTint.color("coral")
-        case .commits: ProjectTint.color("teal")
+        case .uncovered:
+            suggestion.source.flatMap { activity.registry.entry($0)?.tint }.map(ProjectTint.color) ?? Theme.accent
         }
     }
 
