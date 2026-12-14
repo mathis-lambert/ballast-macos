@@ -58,9 +58,10 @@ extension Client: FetchableRecord, PersistableRecord {
     public static let databaseTableName = "client"
 }
 
-/// The local SQLite mirror of the server's projects and sessions, the outbox of writes not yet sent and the
-/// app's own records (suggestions, what activity sources observed). Every user edit changes the mirror and
-/// queues its operation in one transaction, so a crash can't lose one without the other.
+/// The local SQLite mirror of the server's projects and sessions and the outbox of writes not yet sent. Its
+/// database also holds activity (`ActivityStore`, in BallastActivity, with migrations of its own). Every user
+/// edit changes the mirror and queues its operation in one transaction, so a crash can't lose one without the
+/// other.
 public final class LocalStore: Sendable {
     public let db: DatabaseQueue
 
@@ -158,6 +159,9 @@ public final class LocalStore: Sendable {
                 t.column("at", .datetime).notNull()
                 t.column("summary", .text).notNull()
             }
+        }
+        migrator.registerMigration("v2") { db in
+            try db.alter(table: "client") { t in t.add(column: "language", .text) }
         }
         return migrator
     }

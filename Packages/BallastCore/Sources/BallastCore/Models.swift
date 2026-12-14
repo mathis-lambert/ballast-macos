@@ -6,14 +6,19 @@ public struct Client: Codable, Sendable, Hashable, Identifiable {
     public var legalName: String
     public var displayName: String?
     public var currency: String
+    /// The language of the client's invoices ("fr", "en"): session descriptions are written in it.
+    public var language: String?
 
     public var name: String { displayName?.isEmpty == false ? displayName! : legalName }
 
-    public init(id: UUID, legalName: String, displayName: String? = nil, currency: String = "EUR") {
+    public init(
+        id: UUID, legalName: String, displayName: String? = nil, currency: String = "EUR", language: String? = nil
+    ) {
         self.id = id
         self.legalName = legalName
         self.displayName = displayName
         self.currency = currency
+        self.language = language
     }
 }
 
