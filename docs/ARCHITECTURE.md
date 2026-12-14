@@ -19,8 +19,9 @@ API requests go to the address the user typed; OAuth checks use the issuer. They
 
 ## Local mirror
 
-`LocalStore` (SQLite through GRDB) mirrors projects, clients and sessions, and holds the outbox, replaced versions,
-suggestions and the observed log. Every user edit changes the mirror and appends an operation in one transaction:
+`LocalStore` (SQLite through GRDB) mirrors projects, clients and sessions, and holds the outbox and replaced
+versions; the same database holds activity (`ActivityStore`'s tables, with migrations of their own). Every user edit
+changes the mirror and appends an operation in one transaction:
 
 | Column | Meaning |
 | --- | --- |
@@ -61,18 +62,71 @@ A `409` or a refused write is resolved for that session only, by `SyncEngine.res
 **Two timers started offline** on two devices resolve like a switch, on the server (`handOver` in its entries
 service): when the second running session arrives, the one that started earlier ends when the later one began.
 
-## Suggestions
+## Activity
 
-`ActivityCenter` runs the sources the user turned on, on the Mac only, and proposes `Suggestion`s, de-duplicated by
-what was observed so a dismissed one never comes back:
+Activity lives in `Packages/BallastActivity`; the app only wires it (`ActivityCenter`) and shows it. Every source is
+off until the user turns it on (Settings › Activity), asks for its permissions then, and runs on the Mac only:
 
-- **Idle**: seconds since the last input event (no content), screen lock and sleep notifications, while a timer runs:
-  keep, remove the idle time (the session ends when it began, a new one starts when it ended), or stop then.
-- **Long timer**: running across the working-day boundary, or longer than both four hours and twice the median
-  session.
-- **Calendar** (EventKit, full access asked when the source is turned on): the parts of the last 7 days' events that
-  no session covers, with a guessed project from the title.
-- **Commits**: the user's commits (`user.email`) in listed repositories mapped to projects, grouped into sessions
-  (less than 90 minutes apart, starting 30 minutes before the first commit), minus tracked time.
+| Source | Reads | Permission |
+| --- | --- | --- |
+| App in front | which app is frontmost, and for how long | none |
+| Window titles | the front window's title and document path (Accessibility) | Accessibility |
+| Browser tabs | the front tab's address (no query, fragment or credentials) and title in Safari, Chrome, Arc, Brave, Edge; private windows skipped; polled every 15 s while a browser is in front | Automation, per browser |
+| Work folders | which files change in the folders the user adds (FSEvents), never their content | none |
+| Commits | the user's commits (`user.email`) in work folders that are git repositories | none |
+| Calendar | times and titles of the last 7 days' timed events | Calendars |
+| Time away | seconds since the last input event, screen lock, sleep | none |
 
-Each read is logged in the observed list (Settings › Suggestions), which can be cleared with the pending suggestions.
+Each source conforms to `ActivitySource` (an `AsyncStream` of `ActivityEvent`s) and is registered once in
+`SourceRegistry.standard`. Events from excluded apps and sites (password managers, banks, Messages, Mail by default)
+are dropped; the rest are stored in `activityEvent` (de-duplicated by key) and purged after the retention (7, 14 or
+30 days). A pause stops every source. The observed log keeps one line per source every 15 minutes ("Browser tabs: 12
+events"); clearing it also deletes the raw events and the pending suggestions.
+
+### Proposals
+
+`ActivityEngine` (pure, tested) turns events into proposals:
+
+- **Start**: two minutes of work attributed to a project with no timer running proposes its timer from when the
+  work began ("Activity in Hybird · Ellie since 14:05 — Start from 14:05"). Attribution, first match wins: a path in
+  a work folder linked to a project, a repository named like that folder, a user rule (app, site or words in the
+  title), a linked folder's name as a word in the window title.
+- **Untracked**: 45 minutes of work (configurable, or off) without a timer: "Working 45 min without a timer".
+- **Idle** while a timer runs (time away ≥ 10 minutes, configurable): keep, remove the time away, or stop then.
+- **Long timer** (off by default): across the working-day boundary, or longer than four hours and twice the median.
+- "Not now" holds a project back for two hours; a stopped timer holds proposals for thirty minutes.
+
+`Review` also proposes calendar events and commit runs (less than 90 minutes apart, from 30 minutes before the
+first commit) that no session covers, keyed by what was observed so a dismissed one never comes back. Proposals
+show in the panel and the palette, and as notifications (with Start / Not now) while both are closed.
+
+### Descriptions
+
+When a timer of five minutes or more stops (and the setting is on), `ActivityCenter` builds a `SummaryRequest`:
+the session's local events, the connected services' events from the server (`GET /api/v1/activity/events`), and
+earlier sessions of the last 7 days with their thread hints (issues, branches, repositories, folders;
+`WorkThread.continued` picks the one this session continues). The proposal shows under the timer with its sources
+and a "Continues …" chip: Accept renames the session, Edit opens the form, Skip drops it. It never blocks.
+
+Two `SessionSummarizer`s, chosen in Settings › Suggestions (default: on this Mac when Apple Intelligence is
+available, else the server):
+
+- **On this Mac** (`OnDeviceSummarizer`): Foundation Models' system model with a guided `@Generable` answer
+  (`title`, `continuesEarlier`). Nothing recorded leaves the Mac; connected services are still read from the server
+  when online.
+- **Ballast server** (`ServerSummarizer`): `POST /api/v1/time/describe` with `from`, `to`, `projectId`, `entryId`
+  and `local.timeline`, the session condensed by `Timeline.condense` (one line per stretch of an app, at most 4000
+  characters). When the server only stands in for an unavailable on-device model, the timeline is left out.
+
+### Server endpoints
+
+Answers come in the `{ "data": … }` envelope like every v1 route and are decoded tolerantly inside it (unknown
+kinds and statuses are kept as strings, a bad field drops to `nil`):
+
+- `GET /api/v1/activity/connectors` → `{ connectors: [{ id, name, connected, account?, status?, lastSyncedAt? }] }`,
+  listed read-only in Settings; they are connected on the web (`/settings?tab=connections`).
+- `GET /api/v1/activity/events?from&to[&projectId]` (31 days at most) → `{ events: [{ id, provider, kind, at, endAt?,
+  title, url?, hints, projectId? }] }`.
+- `POST /api/v1/time/describe` → `{ title, continues?: { entryId, title }, sources: [{ provider, kind, title, url? }] }`.
+  A 503 means the server has no model configured: `ServerSummarizer` reports `serverNotConfigured` for an hour,
+  Settings says so, and the on-device model writes instead when it can.
