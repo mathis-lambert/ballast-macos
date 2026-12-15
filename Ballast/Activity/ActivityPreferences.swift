@@ -12,6 +12,8 @@ struct ActivityPreferences: Codable, Equatable {
     var exclusions = Exclusions.defaults
     /// Nothing is read until then.
     var pausedUntil: Date?
+    /// The pauses of the last days: sources that read logs after the fact skip what happened then.
+    @Lossy var pauses: [DateInterval] = []
     /// Raw events older than this are deleted (30 days at most).
     var retentionDays = 30
     var idleMinutes = 10
@@ -37,7 +39,22 @@ struct ActivityPreferences: Codable, Equatable {
     }
 
     var attribution: Attribution { Attribution(folders: folders, rules: rules) }
-    var context: SourceContext { SourceContext(folders: folders, exclusions: exclusions) }
+    var context: SourceContext { SourceContext(folders: folders, exclusions: exclusions, pauses: pauses) }
+
+    /// Pauses for `duration` from `now`, or (nil) resumes: a pause cut short ends now. Pauses older than the
+    /// look back are forgotten.
+    mutating func pause(for duration: TimeInterval?, now: Date = .now) {
+        if let duration {
+            pausedUntil = now.addingTimeInterval(duration)
+            pauses.append(DateInterval(start: now, end: now.addingTimeInterval(duration)))
+        } else {
+            pausedUntil = nil
+            if let last = pauses.last, last.end > now {
+                pauses[pauses.count - 1] = DateInterval(start: last.start, end: max(last.start, now))
+            }
+        }
+        pauses.removeAll { $0.end < now.addingTimeInterval(-ActivityEngine.lookback) }
+    }
 
     // MARK: Storage
 

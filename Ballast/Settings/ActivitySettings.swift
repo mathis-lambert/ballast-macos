@@ -240,6 +240,7 @@ struct ActivitySettings: View {
     /// "Xcode · Engine.swift — ballast", "Safari · Linear (linear.app)".
     private func describe(_ event: ActivityEvent) -> String {
         let what = event.appName ?? activity.registry.entry(event.source)?.title ?? event.source.rawValue
+        if event.kind == .prompt { return "\(what) · " + String(localized: "Your request or approval") }
         let detail = [event.title, event.host].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         return detail.isEmpty ? what : "\(what) · \(detail)"
     }

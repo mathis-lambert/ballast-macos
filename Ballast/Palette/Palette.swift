@@ -249,7 +249,7 @@ final class PaletteController {
                 [unowned self] in open(EntryEditorRequest(entry: running))
             },
         ]
-        if !running.isBilled {
+        if !running.isHeld {
             actions.append(
                 PaletteAction(
                     id: "discard", title: String(localized: "Discard the timer"), symbol: "trash", key: .delete,
@@ -405,7 +405,7 @@ final class PaletteController {
                     close()
                 },
                 PaletteAction(
-                    id: "edit", title: entry.isBilled ? String(localized: "View…") : String(localized: "Edit…"),
+                    id: "edit", title: entry.isHeld ? String(localized: "View…") : String(localized: "Edit…"),
                     symbol: "pencil", key: .edit
                 ) { [unowned self] in open(EntryEditorRequest(entry: entry)) },
                 PaletteAction(
@@ -416,7 +416,7 @@ final class PaletteController {
                     close()
                 },
             ]
-            if !entry.isBilled {
+            if !entry.isHeld {
                 actions.append(
                     PaletteAction(
                         id: "delete", title: String(localized: "Delete"), symbol: "trash", key: .delete,
@@ -445,7 +445,7 @@ final class PaletteController {
             let client = model.client(project.clientId)
             return PaletteItem(
                 id: "project-\(project.id)", section: .project, title: project.name, subtitle: client?.name,
-                symbol: "circle.fill", tint: project.tint, keywords: client?.legalName ?? "",
+                symbol: "circle.fill", tint: project.tint, keywords: client?.name ?? "",
                 actions: [
                     PaletteAction(
                         id: "start",
@@ -478,7 +478,7 @@ final class PaletteController {
             result.append(
                 PaletteItem(
                     id: "web", section: .command, title: String(localized: "Open Ballast on the web"),
-                    symbol: "safari", keywords: "browser web invoices calendar reports",
+                    symbol: "safari", keywords: "browser web statements calendar reports",
                     actions: [
                         PaletteAction(id: "web", title: String(localized: "Open"), symbol: "safari", key: .web) {
                             [unowned self] in
@@ -584,7 +584,7 @@ final class PaletteController {
         return switch record.reason {
         case .newerElsewhere: String(localized: "A later edit on another device replaced this Mac’s (\(range)).")
         case .replacedByThisMac: String(localized: "This Mac’s later edit replaced the server’s version (\(range)).")
-        case .frozen: String(localized: "Billed by an issued invoice: the invoiced version stays.")
+        case .frozen: String(localized: "A statement handed off holds it: its version stays.")
         case .deletedElsewhere: String(localized: "Deleted on another device. Restore adds it again.")
         case .refused:
             record.message.map { String(localized: "Refused: \($0)") }
@@ -684,7 +684,7 @@ struct CommandPalette: View {
             Text(
                 request.entry == nil
                     ? (request.suggestion == nil ? "Add a session" : "Review the suggestion")
-                    : request.entry?.isBilled == true ? "Billed session" : "Edit the session"
+                    : request.entry?.isHeld == true ? "Session in a statement" : "Edit the session"
             )
             .font(.title3.weight(.semibold))
             Spacer()

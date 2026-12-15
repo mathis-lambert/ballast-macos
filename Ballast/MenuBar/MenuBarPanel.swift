@@ -18,11 +18,15 @@ struct MenuBarPanel: View {
                     TimerCard(model: model)
                     ActivityProposals(model: model, activity: activity)
                     Totals(model: model).padding(.horizontal, 4)
+                    AgentLanes(activity: activity).padding(.horizontal, 4)
                 }
                 .padding(.horizontal, 10)
                 ResumeList(model: model).padding(.horizontal, 5).padding(.top, 10)
                 if model.inboxCount > 0 {
                     ReviewRow(model: model).padding(.horizontal, 5)
+                }
+                ForEach(model.billing.prefix(2)) { todo in
+                    BillingRow(model: model, todo: todo).padding(.horizontal, 5)
                 }
                 Spacer().frame(height: 6)
             }
@@ -36,6 +40,7 @@ struct MenuBarPanel: View {
             model.reload()
             model.kick()
             activity.panelVisible = true
+            activity.refreshAgentLanes()
         }
         .onDisappear { activity.panelVisible = false }
     }
@@ -255,6 +260,32 @@ private struct Totals: View {
     }
 }
 
+/// What the coding agents did today on their own, under the totals: "Claude Code · 2h 10 alone", one line
+/// per agent, counted once however many sessions ran side by side.
+private struct AgentLanes: View {
+    let activity: ActivityCenter
+    var body: some View {
+        if !activity.agentLanes.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(activity.agentLanes) { lane in
+                    HStack(spacing: 5) {
+                        Image(systemName: "terminal").imageScale(.small).foregroundStyle(.secondary)
+                        Text(verbatim: lane.agent).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Display.duration(lane.alone)) alone").monospacedDigit()
+                    }
+                    .help(
+                        String(
+                            localized:
+                                "\(lane.agent) worked \(Display.duration(lane.worked)) today in your work folders, \(Display.duration(lane.alone)) of it without you."
+                        ))
+                }
+            }
+            .font(.callout)
+        }
+    }
+}
+
 // MARK: - Continue
 
 /// The last sessions, one click (or ⌘1–⌘3) from running again.
@@ -316,10 +347,10 @@ private struct SessionMenu: View {
     let model: AppModel
     let entry: TimeEntry
     var body: some View {
-        Button(entry.isBilled ? "View…" : "Edit…", systemImage: "pencil") { model.edit(entry) }
+        Button(entry.isHeld ? "View…" : "Edit…", systemImage: "pencil") { model.edit(entry) }
         Button("Continue", systemImage: "play") { model.start(projectId: entry.projectId, title: entry.title) }
         Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicate(entry) }
-        if !entry.isBilled {
+        if !entry.isHeld {
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { model.delete(entry) }
         }
@@ -347,6 +378,53 @@ private struct ReviewRow: View {
         if !model.suggestions.isEmpty { parts.append(String(localized: "\(model.suggestions.count) suggestions")) }
         if !model.overwritten.isEmpty { parts.append(String(localized: "\(model.overwritten.count) replaced")) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// A statement waiting on you, opened on the web: "Hybird · November, 16h 58 to bill" or "…, draft to review".
+private struct BillingRow: View {
+    let model: AppModel
+    let todo: BillingTodo
+    var body: some View {
+        MenuRow {
+            model.open(todo)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "doc.text").foregroundStyle(Theme.accent).imageScale(.small)
+                // The client gives way when space runs out; the month and what to do stay whole.
+                HStack(spacing: 4) {
+                    Text(verbatim: names.client).lineLimit(1)
+                    Text(verbatim: "· \(names.month)").fixedSize()
+                }
+                .font(.callout.weight(.medium))
+                Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize()
+                Spacer(minLength: 4)
+                Image(systemName: "arrow.up.forward").font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .help(help)
+    }
+
+    private var names: (client: String, month: String) {
+        switch todo {
+        case .review(let statement): (statement.clientName ?? "", Display.month(statement.periodFrom))
+        case .prepare(_, let client, let month, _): (client, Display.month(month))
+        }
+    }
+
+    private var detail: String {
+        switch todo {
+        case .review: String(localized: "draft to review")
+        case .prepare(_, _, _, let hours):
+            String(localized: "\(Display.duration(Display.seconds(hours: hours))) to bill")
+        }
+    }
+
+    private var help: String {
+        switch todo {
+        case .review: String(localized: "Open the draft statement on the web to check it and hand it off.")
+        case .prepare: String(localized: "Prepare this month’s statement on the web.")
+        }
     }
 }
 
@@ -427,6 +505,6 @@ func projectOptions(_ model: AppModel) -> [ComboboxOption<UUID>] {
         .map {
             ComboboxOption(
                 id: $0.id, title: $0.name, dot: $0.tint, section: model.client($0.clientId)?.name,
-                keywords: model.client($0.clientId)?.legalName ?? "")
+                keywords: model.client($0.clientId)?.name ?? "")
         }
 }

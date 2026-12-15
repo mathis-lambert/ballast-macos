@@ -29,7 +29,7 @@ struct EntryEditorRequest: Identifiable {
     }
 }
 
-/// Adds or edits a session, inside the palette. A billed session opens read-only: the invoice holds it.
+/// Adds or edits a session, inside the palette. A session in a statement opens read-only: change it on the web.
 /// Return in the description or ⌘S saves; Escape goes back without saving.
 struct EntryEditor: View {
     let model: AppModel
@@ -56,7 +56,7 @@ struct EntryEditor: View {
         self.done = done
         let projectId = request.entry?.projectId ?? request.projectId ?? model.nextTimerProject
         editsRunningEntry = request.entry?.isRunning ?? false
-        readOnly = request.entry?.isBilled ?? false
+        readOnly = request.entry?.isHeld ?? false
         _title = State(initialValue: request.entry?.title ?? request.title ?? "")
         _projectId = State(initialValue: projectId)
         let start = request.entry?.startedAt ?? request.start ?? .now.addingTimeInterval(-3600)
@@ -71,7 +71,7 @@ struct EntryEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if readOnly {
-                Label("An invoice holds this session, so it can’t be changed here.", systemImage: "lock.fill")
+                Label("A statement holds this session, so it can’t be changed here.", systemImage: "lock.fill")
                     .font(.callout).foregroundStyle(.secondary)
             }
             fields
@@ -117,7 +117,7 @@ struct EntryEditor: View {
             }
             SwitchRow(
                 title: String(localized: "Billable"),
-                detail: String(localized: "Counts towards the unbilled total and the next invoice."),
+                detail: String(localized: "Counts towards the time to bill and the next statement."),
                 isOn: $billable)
             if editsRunningEntry || request.running {
                 SwitchRow(

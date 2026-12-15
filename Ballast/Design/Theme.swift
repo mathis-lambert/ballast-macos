@@ -78,6 +78,15 @@ enum Display {
         if showSeconds { return String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60) }
         return String(format: "%dh %02d", total / 3600, total / 60 % 60)
     }
+    /// "November" for "2026-11" or "2026-11-01", in the interface's language.
+    static func month(_ month: String) -> String {
+        guard let date = BillingTodo.firstDay(of: String(month.prefix(7))) else { return month }
+        return date.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).month(.wide))
+    }
+    /// Hours as the server writes them ("16.96"), in seconds; money and hours stay decimal until shown.
+    static func seconds(hours: String) -> TimeInterval {
+        NSDecimalNumber(decimal: (Decimal(string: hours) ?? 0) * 3600).doubleValue
+    }
     /// The menu-bar reading, to the minute: "12 min" within the first hour, then "1h 05".
     static func clock(_ seconds: TimeInterval) -> String {
         let minutes = Int(max(0, seconds)) / 60

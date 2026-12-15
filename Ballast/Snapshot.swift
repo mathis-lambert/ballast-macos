@@ -31,7 +31,8 @@
                         let list = PaletteController(model: model, activity: activity)
                         render(PaletteWindow.content(list), appearance: appearance, to: "\(dir)/palette-\(name).png")
                         let typed = PaletteController(model: model, activity: activity)
-                        typed.query = "1h30 review Acme"
+                        typed.query = String(
+                            localized: "1h30 review Acme", comment: "A session typed in the palette, in snapshots.")
                         render(
                             PaletteWindow.content(typed), appearance: appearance,
                             to: "\(dir)/palette-typed-\(name).png")

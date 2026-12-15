@@ -11,6 +11,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         case start
         /// A proposed description for the session that just stopped.
         case describe
+        /// A finished month to prepare a statement for, on the web.
+        case billing
     }
 
     enum Action: String {
@@ -38,6 +40,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 actions: [
                     UNNotificationAction(identifier: Action.primary.rawValue, title: String(localized: "Accept")),
                     UNNotificationAction(identifier: Action.dismiss.rawValue, title: String(localized: "Skip")),
+                ], intentIdentifiers: []),
+            UNNotificationCategory(
+                identifier: Category.billing.rawValue,
+                actions: [
+                    UNNotificationAction(identifier: Action.primary.rawValue, title: String(localized: "Prepare")),
+                    UNNotificationAction(identifier: Action.dismiss.rawValue, title: String(localized: "Later")),
                 ], intentIdentifiers: []),
         ])
     }

@@ -1,4 +1,5 @@
 import ActivityKit
+import AgentSessionSource
 import AppFocusSource
 import BrowserSource
 import CalendarSource
@@ -51,6 +52,12 @@ extension SourceRegistry {
             IdleSource.self, title: String(localized: "Time away"),
             detail: String(localized: "How long since the last input, the screen locking and the Mac sleeping."),
             symbol: "moon.zzz")
+        registry.register(
+            AgentSessionSource.self, title: String(localized: "Agent sessions"),
+            detail: String(
+                localized:
+                    "When Claude Code and Codex work in your work folders, and when you ask them something: times, your first request and the names of the files they edit. Never code or conversations."
+            ), symbol: "terminal")
         return registry
     }
 }

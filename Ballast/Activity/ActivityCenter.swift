@@ -1,5 +1,6 @@
 import ActivityKit
 import ActivityStore
+import AgentSessionSource
 import AppKit
 import BallastCore
 import OSLog
@@ -50,6 +51,8 @@ final class ActivityCenter {
     /// For Settings, read when it shows: the last events, and when each work folder last saw activity.
     private(set) var latestEvents: [ActivityEvent] = []
     private(set) var folderActivity: [String: Date] = [:]
+    /// What the coding agents did today, merged across their sessions, for the panel.
+    private(set) var agentLanes: [AgentTime.Lane] = []
     /// Set by the panel while it shows, so suggestions don't also arrive as notifications.
     var panelVisible = false
 
@@ -73,6 +76,7 @@ final class ActivityCenter {
     @ObservationIgnored private var reviewIsDue = true
     @ObservationIgnored private var lastReview = Date.distantPast
     @ObservationIgnored private var lastPurge = Date.distantPast
+    @ObservationIgnored private var lastAgentTime = Date.distantPast
     @ObservationIgnored private let live: Bool
 
     /// `live` false (snapshots) reads nothing and leaves the stored preferences alone.
@@ -126,7 +130,7 @@ final class ActivityCenter {
     }
 
     func pause(for duration: TimeInterval?) {
-        update { $0.pausedUntil = duration.map { .now.addingTimeInterval($0) } }
+        update { $0.pause(for: duration) }
         if duration != nil { clearPrompts() }
     }
 
@@ -190,6 +194,9 @@ final class ActivityCenter {
         handle(engine.tick(context: context, now: .now))
         if model.running != nil || engine.span == nil { clearPrompts() }
         if Date.now.timeIntervalSince(lastLog) >= 15 * 60 { writeLog() }
+        if panelVisible { refreshAgentLanes() }
+        if Date.now.timeIntervalSince(lastAgentTime) >= 5 * 60 { recordAgentTime() }
+        announceFinishedMonths()
         let sinceReview = Date.now.timeIntervalSince(lastReview)
         let configuration = engine.configuration
         if reviewIsDue && sinceReview >= configuration.reviewsEvery || sinceReview >= configuration.reviewsAtLeastEvery
@@ -303,6 +310,11 @@ final class ActivityCenter {
     }
 
     private func answer(_ id: String, _ action: Notifier.Action) {
+        if id.hasPrefix(Self.billingNotification) {
+            let todo = model.billing.first { Self.billingNotification + $0.id == id }
+            if action != .dismiss, let todo { model.open(todo) }
+            return
+        }
         if action == .open { return PaletteWindow.shared.show() }
         if let prompt = prompts.first(where: { $0.id == id }) {
             if action == .primary { accept(prompt) } else { notNow(prompt) }
@@ -357,13 +369,87 @@ final class ActivityCenter {
         folderActivity = (try? store.lastActivity(in: preferences.folders)) ?? [:]
     }
 
-    /// Forgets the raw events, the observed log and every suggestion not accepted.
+    /// Today's agent time per agent (from the sources that are on), merged across sessions.
+    func refreshAgentLanes() {
+        guard live else { return }
+        save()
+        let today = model.workingDay.interval(containing: .now)
+        let events = ((try? store.events(in: today, kinds: [.agent, .prompt])) ?? [])
+            .filter { preferences.sources.contains($0.source) }
+        let lanes = AgentTime.lanes(events, in: DateInterval(start: today.start, end: max(today.start, .now)))
+        if lanes != agentLanes { agentLanes = lanes }
+    }
+
+    /// Sends what the agents worked alone, per project, as agent sessions: today and yesterday's working days,
+    /// up to a stretch's gap ago (a stretch that recent may still grow). Only time in work folders linked to a
+    /// project or a client counts; the title is the agents' names, never what was asked.
+    func recordAgentTime() {
+        guard live, model.isSignedIn, preferences.sources.contains(.agentSessions), !preferences.isPaused() else {
+            return
+        }
+        lastAgentTime = .now
+        save()
+        let today = model.workingDay.interval(containing: .now)
+        let window = DateInterval(start: today.start.addingTimeInterval(-86_400), end: .now)
+        guard let events = try? store.events(in: window, kinds: [.agent, .prompt]),
+            let yours = try? model.store.entries(in: window),
+            let existing = try? model.store.entries(in: window, kind: .agent)
+        else { return }
+        let catalog = model.catalog
+        let attribution = attribution
+        let pieces = AgentTime.pieces(
+            events.filter { $0.source == .agentSessions }, in: window,
+            yours: yours.map { DateInterval(start: $0.startedAt, end: max($0.startedAt, $0.endedAt ?? .now)) },
+            settled: .now.addingTimeInterval(-5 * 60)
+        ) { event in
+            // The server refuses sessions on archived projects: their time stays on this Mac.
+            attribution.target(for: event).flatMap(catalog.project(for:))
+                .flatMap { id in catalog.projects.contains { $0.id == id && !$0.archived } ? id : nil }
+        }
+        let plan = AgentTime.reconcile(pieces, existing: existing)
+        model.recordAgentTime(save: plan.save, delete: plan.delete)
+    }
+
+    // MARK: Statements
+
+    static let billingNotification = "billing."
+
+    /// Once per client and month: a finished month with time to bill and no statement yet, from 9:00 in the
+    /// business time zone.
+    private func announceFinishedMonths() {
+        guard live, model.isSignedIn else { return }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = model.timeZone
+        guard calendar.component(.hour, from: .now) >= 9 else { return }
+        let defaults = UserDefaults.standard
+        var announced = Set(defaults.stringArray(forKey: "announcedMonths") ?? [])
+        for todo in model.billing {
+            guard case .prepare(_, let client, let month, let hours) = todo, !announced.contains(todo.id) else {
+                continue
+            }
+            announced.insert(todo.id)
+            notifier.post(
+                Self.billingNotification + todo.id, .billing,
+                title: String(localized: "\(client)’s \(Display.month(month)) is ready to bill"),
+                body: String(
+                    localized:
+                        "\(Display.duration(Display.seconds(hours: hours))) no statement holds yet. Prepare it and hand it to your billing tool."
+                ))
+        }
+        defaults.set(Array(announced).sorted().suffix(50), forKey: "announcedMonths")
+    }
+
+    /// Forgets the raw events, the observed log and every suggestion not accepted; sources that read logs
+    /// after the fact forget where they stopped and read only what comes next.
     func clear() {
         unsaved = []
         counts = [:]
         observations = []
         latestEvents = []
         folderActivity = [:]
+        agentLanes = []
+        for entry in registry.entries { entry.forget() }
+        restartSources()
         model.clearActivity()
     }
 
@@ -410,7 +496,7 @@ final class ActivityCenter {
         clearPrompts()
         reviewIsDue = true
         guard preferences.describesOnStop, let end = entry.endedAt,
-            end.timeIntervalSince(entry.startedAt) >= engine.configuration.describesAfter, !entry.isBilled
+            end.timeIntervalSince(entry.startedAt) >= engine.configuration.describesAfter, !entry.isHeld
         else { return }
         review = DescriptionReview(entry: entry, state: .writing)
         Task { await describe(entry, until: end) }
@@ -454,7 +540,7 @@ final class ActivityCenter {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         skip()
         guard !title.isEmpty, let current = try? model.store.entry(review.entry.id), current.deletedAt == nil,
-            !current.isBilled
+            !current.isHeld
         else { return }
         model.rename(current, title)
     }
@@ -474,33 +560,38 @@ final class ActivityCenter {
     }
 
     #if DEBUG
-        /// Snapshots only: a description proposed for `stopped`, and a start proposed on its project.
+        /// Snapshots only: a description proposed for `stopped`, a start proposed on its project, and agents'
+        /// time today.
         func simulate(stopped: TimeEntry?) {
+            agentLanes = [
+                AgentTime.Lane(agent: "Claude Code", worked: 3 * 3600 + 5 * 60, alone: 2 * 3600 + 10 * 60),
+                AgentTime.Lane(agent: "Codex", worked: 40 * 60, alone: 25 * 60),
+            ]
             guard let stopped else { return }
             let earlier = model.recent.first { !$0.title.isEmpty && $0.id != stopped.id }
             review = DescriptionReview(
                 entry: stopped,
                 state: .ready(
                     SessionSummary(
-                        title: "Finished the onboarding flow",
+                        title: "Retry failed webhooks with backoff",
                         continues: earlier.map { .init(entryId: $0.id, title: $0.title) },
-                        sources: [.init(provider: "github", title: "Onboarding flow #42")]), by: .onDevice))
+                        sources: [.init(provider: "github", title: "Webhook retries #42")]), by: .onDevice))
             connectors = try? JSONDecoder.ballast.decode(
                 [Connector].self, from: Data(#"[{ "id": "github", "name": "GitHub", "connected": true }]"#.utf8))
             preferences.sources = Set(registry.entries.map(\.id))
             let client = model.project(stopped.projectId)?.clientId
             preferences.folders = [
-                WorkFolder(path: NSHomeDirectory() + "/Code/hybird", target: client.map { .client($0) }),
-                WorkFolder(path: NSHomeDirectory() + "/Code/hybird/ellie", target: .project(stopped.projectId)),
+                WorkFolder(path: NSHomeDirectory() + "/Code/acme", target: client.map { .client($0) }),
+                WorkFolder(path: NSHomeDirectory() + "/Code/acme/platform-api", target: .project(stopped.projectId)),
             ]
             preferences.rules = [
-                AttributionRule(match: .domain, pattern: "hybird.atlassian.net", target: .project(stopped.projectId))
+                AttributionRule(match: .domain, pattern: "acme.atlassian.net", target: .project(stopped.projectId))
             ]
             prompts = [
                 ActivityPrompt(
                     proposal: StartProposal(
                         target: client.map { .client($0) }, since: .now.addingTimeInterval(-25 * 60),
-                        folder: "hybird"),
+                        folder: "acme"),
                     untracked: false)
             ]
         }

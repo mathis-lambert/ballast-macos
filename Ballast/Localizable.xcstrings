@@ -11,6 +11,46 @@
         }
       }
     },
+    "%@ alone": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ en autonomie"
+          }
+        }
+      }
+    },
+    "%@ no statement holds yet. Prepare it and hand it to your billing tool.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ qu’aucun relevé ne contient encore. Préparez-le et transmettez-le à votre outil de facturation."
+          }
+        }
+      }
+    },
+    "%@ to bill": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ à facturer"
+          }
+        }
+      }
+    },
+    "%@ worked %@ today in your work folders, %@ of it without you.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ a travaillé %2$@ aujourd’hui dans vos dossiers de travail, dont %3$@ sans vous."
+          }
+        }
+      }
+    },
     "%@ — whole client": {
       "localizations": {
         "fr": {
@@ -57,6 +97,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%@’s %@ is ready to bill": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ : %2$@ est prêt à facturer"
           }
         }
       }
@@ -281,6 +331,17 @@
         }
       }
     },
+    "1h30 review Acme": {
+      "comment": "A session typed in the palette, in snapshots.",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1h30 relecture Acme"
+          }
+        }
+      }
+    },
     "A later edit on another device replaced this Mac’s (%@).": {
       "localizations": {
         "fr": {
@@ -307,6 +368,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Une session ne peut pas être dans le futur."
+          }
+        }
+      }
+    },
+    "A statement handed off holds it: its version stays.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un relevé transmis la contient : sa version reste."
+          }
+        }
+      }
+    },
+    "A statement holds this session, so it can’t be changed here.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un relevé contient cette session : elle ne peut pas changer ici."
           }
         }
       }
@@ -521,6 +602,16 @@
         }
       }
     },
+    "Agent sessions": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessions d’agents"
+          }
+        }
+      }
+    },
     "Allowed": {
       "localizations": {
         "fr": {
@@ -547,16 +638,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Une app, un site ou des mots dans un titre de fenêtre qui désignent toujours un client ou un projet."
-          }
-        }
-      }
-    },
-    "An invoice holds this session, so it can’t be changed here.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une facture contient cette session : elle ne peut pas changer ici."
           }
         }
       }
@@ -677,26 +758,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Facturable"
-          }
-        }
-      }
-    },
-    "Billed by an issued invoice: the invoiced version stays.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Facturée par une facture émise : la version facturée reste."
-          }
-        }
-      }
-    },
-    "Billed session": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session facturée"
           }
         }
       }
@@ -951,12 +1012,12 @@
         }
       }
     },
-    "Counts towards the unbilled total and the next invoice.": {
+    "Counts towards the time to bill and the next statement.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compte dans le total à facturer et la prochaine facture."
+            "value": "Compte dans le temps à facturer et le prochain relevé."
           }
         }
       }
@@ -1297,6 +1358,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dernière synchronisation"
+          }
+        }
+      }
+    },
+    "Later": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus tard"
           }
         }
       }
@@ -1701,6 +1772,16 @@
         }
       }
     },
+    "Open the draft statement on the web to check it and hand it off.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir le brouillon du relevé sur le web pour le vérifier et le transmettre."
+          }
+        }
+      }
+    },
     "Open the palette": {
       "localizations": {
         "fr": {
@@ -1747,6 +1828,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "En pause jusqu’à %@"
+          }
+        }
+      }
+    },
+    "Prepare": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparer"
+          }
+        }
+      }
+    },
+    "Prepare this month’s statement on the web.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparer le relevé de ce mois sur le web."
           }
         }
       }
@@ -2127,6 +2228,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Session dupliquée"
+          }
+        }
+      }
+    },
+    "Session in a statement": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session dans un relevé"
           }
         }
       }
@@ -3041,6 +3152,16 @@
         }
       }
     },
+    "When Claude Code and Codex work in your work folders, and when you ask them something: times, your first request and the names of the files they edit. Never code or conversations.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand Claude Code et Codex travaillent dans vos dossiers de travail, et quand vous leur demandez quelque chose : les horaires, votre première demande et le nom des fichiers modifiés. Jamais le code ni les conversations."
+          }
+        }
+      }
+    },
     "Which app you use and for how long.": {
       "localizations": {
         "fr": {
@@ -3191,6 +3312,16 @@
         }
       }
     },
+    "Your request or approval": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre demande ou approbation"
+          }
+        }
+      }
+    },
     "Your server writes from the connected services and a condensed summary of this Mac’s activity (4,000 characters at most). Raw activity stays here.": {
       "localizations": {
         "fr": {
@@ -3207,6 +3338,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ballast.example.com"
+          }
+        }
+      }
+    },
+    "draft to review": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "brouillon à relire"
           }
         }
       }

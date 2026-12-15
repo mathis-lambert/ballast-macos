@@ -38,6 +38,8 @@ final class AppModel {
     private(set) var recent: [TimeEntry] = []
     private(set) var overwritten: [Overwritten] = []
     private(set) var suggestions: [Suggestion] = []
+    /// Drafts to review and finished months to prepare, from the statements the server last gave.
+    private(set) var billing: [BillingTodo] = []
     private(set) var pending = 0
     private(set) var lastSync: Date?
     var signInError: String?
@@ -379,6 +381,16 @@ final class AppModel {
         }
     }
 
+    /// Writes the agent sessions ActivityCenter worked out from this Mac's activity (`AgentTime.reconcile`), like
+    /// any edit: through the store, then synced.
+    func recordAgentTime(save: [TimeEntry], delete: [TimeEntry]) {
+        guard isSignedIn, !save.isEmpty || !delete.isEmpty else { return }
+        perform {
+            for entry in save { try store.save(entry) }
+            for entry in delete { try store.delete(entry.id) }
+        }
+    }
+
     /// Runs a local edit, then reloads and syncs. False when it failed (the HUD says so).
     @discardableResult
     private func perform(_ edit: () throws -> Void) -> Bool {
@@ -407,6 +419,11 @@ final class AppModel {
             update(\.recent, try store.recentEntries(limit: 50))
             update(\.overwritten, try store.overwritten())
             update(\.suggestions, try activityStore.pendingSuggestions())
+            update(
+                \.billing,
+                BillingTodo.list(
+                    statements: try store.statements(), unbilled: try store.unbilled(),
+                    today: workingDay.day(of: .now)))
             update(\.pending, try store.pendingCount())
             update(\.lastSync, store.meta("lastSync"))
         } catch {
@@ -630,6 +647,20 @@ final class AppModel {
     }
 
     // MARK: Web
+
+    /// The statement on the web: the draft to review, or a new one for the client's month.
+    func open(_ todo: BillingTodo) {
+        switch todo {
+        case .review(let statement): openWeb("statements/\(statement.id.uuidString.lowercased())")
+        case .prepare(let client, _, let month, _):
+            openWeb(
+                "statements/new",
+                query: [
+                    URLQueryItem(name: "client", value: client.uuidString.lowercased()),
+                    URLQueryItem(name: "month", value: month),
+                ])
+        }
+    }
 
     func openWeb(_ path: String = "", query: [URLQueryItem] = []) {
         guard let account,
