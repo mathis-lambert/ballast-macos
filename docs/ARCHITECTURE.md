@@ -2,7 +2,8 @@
 
 ## Sign in with Ballast
 
-1. The user types the server's address, or opens `ballast://connect?server=<url>`.
+1. "Sign in to Ballast" uses the hosted service, `https://app.getballast.fr`. "Use another server" (development,
+   testing) takes a typed address; `ballast://connect?server=<url>` does the same from a link.
 2. `GET /.well-known/oauth-authorization-server` gives the issuer and endpoints.
 3. The app registers once per server (`POST /oauth/register`, public client, redirect `ballast://oauth/callback`) and
    keeps the client id. Ballast forgets registrations that never obtained a token; when an attempt never came back,
@@ -13,7 +14,8 @@
 5. The redirect comes back to the app through its URL scheme; `state` and `iss` are checked, the code is exchanged.
 6. Tokens live in the Keychain, one item per server. Access tokens last an hour; `AuthSession` refreshes them one at a
    time, because Ballast rotates refresh tokens and revokes the whole session when one is replayed. A refused refresh
-   means "Sign in again": local data and queued edits are kept.
+   (access revoked, account suspended: every call then answers 401) means "You're signed out" with "Sign in again":
+   local data and queued edits are kept.
 
 API requests go to the address the user typed; OAuth checks use the issuer. They are the same in production.
 
@@ -33,13 +35,26 @@ changes the mirror and appends an operation in one transaction:
 
 Starting a timer stops the running one at the same instant, locally, as two operations.
 
+The mirror belongs to one server and one account. Signing in to another server, `GET /account` naming another
+account or workspace, or a server that doesn't know one of the mirror's projects (the server never deletes a project:
+a new database at the same address) resets it (`LocalStore.resetMirror`: cursor, sessions, projects, clients,
+statements) and reads everything again. The outbox and the sessions it holds are never reset: unsent edits are sent
+to the server now signed in to, and one it refuses is kept in replaced versions.
+
 ## Sync round
 
 `SyncEngine.sync()` runs after every edit, when the network comes back, on wake and every minute; while the server
 is unreachable it retries with a backoff up to a minute.
 
+0. **Account**: `GET /account` (at most every minute; hourly from an older server that answers 404) gives the
+   account, its workspace and its access (`offered`, `trial`, `paid`, `grace`, `read_only`, with `writable` and
+   `endsAt`). Settings shows it; a trial or grace period ending soon gets one line in the panel.
 1. **Push**: operations are sent in order, with `If-Match: "<baseVersion>"`. When one lands, later operations of the
-   same session are rebased on the version it produced.
+   same session are rebased on the version it produced. A workspace whose plan ended is read-only: a write answered
+   402 (`code: "plan_required"`), or an account that isn't `writable`, pauses writes. Nothing is dropped; the panel
+   says access ended and links to the account's settings; writes are tried again every 30 minutes and when the app
+   becomes active (or the panel opens). A 401, 403 or 408 on a write keeps the operation too; only a refusal about
+   the session itself (400, 404, 422…) settles it, with this Mac's version kept in replaced versions.
 2. **Pull**: `GET /time/changes?since=<cursor>` pages through what changed since the last round (projects, sessions,
    tombstones). Sessions with queued operations keep their local state until the outbox settles them.
 3. Clients are refreshed and cached for offline reading.
@@ -172,11 +187,18 @@ kinds and statuses are kept as strings, a bad field drops to `nil`):
 Agent sessions are sessions of `kind: "agent"`. `ActivityCenter.recordAgentTime` runs every five minutes over today's
 and yesterday's working days: `AgentTime.pieces` merges what the agents did per project (time counted once across
 parallel sessions and agents), takes out your prompts and your own recorded sessions, and keeps pieces that ended a
-stretch's gap ago; `AgentTime.reconcile` turns them into edits of the agent sessions already recorded (grown, merged,
-new), never touching one a statement holds or one no piece overlaps. Titles are the agents' names only. Your totals,
+stretch's gap ago; `AgentTime.reconcile` turns them into edits of the agent sessions this Mac recorded (grown, merged,
+new). The Mac changes only those (`agentEntry` lists them, written in the same transaction as the session): an agent
+session an agent logged itself (MCP), one another Mac recorded, one a statement holds or one that started before the
+window only counts as covered, whatever its project, so its time is never recorded twice. Sessions are read by
+overlap, so a run across the window's start is seen. A recorded stretch keeps its project when it grows, even if the
+client's usual project changed since; where your own work now covers it, it shrinks, splits or goes (unless a
+statement holds it). A session no piece overlaps is otherwise never touched. Titles are the agents' names only. Your totals,
 Continue and the activity rules read only your own work (`LocalStore.entries(in:kind:)` defaults to `.work`).
 
 Statements are read-only here: each sync stores `GET /statements` and `GET /time/unbilled`, and `BillingTodo.list`
 turns them into what the panel shows (a draft to review, a finished month with unbilled time) and the once-per-month
-notification. Both open the web app, where statements are prepared and handed off.
+notification. `GET /time/unbilled` gives one total per client (first and last working day): the panel names the month
+only when all of it is in one past month ("Hybird · November, 16h 58 to bill"), else it says "16h 58 unbilled" without
+a month. Both open the web app, where statements are prepared and handed off.
 

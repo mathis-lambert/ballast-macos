@@ -20,8 +20,9 @@ app: the daily actions, done faster than anywhere else.
 - **Shortcuts you choose** (Settings › Shortcuts): the palette, start or stop (⌃⌥T), continue the last session, add a
   session, and one per project you pick, which starts it (switching from whatever runs) and stops it when pressed
   again. Shortcuts that act without a window confirm in a HUD at the bottom of the screen, with Undo where it applies.
-- **Sign in with Ballast**: type your server's address (or open a `ballast://connect?server=…` link), approve the Mac in
-  the browser. OAuth 2.1 with PKCE against your own server; tokens in the Keychain.
+- **Sign in to Ballast**: approve the Mac in the browser against the hosted service (`app.getballast.fr`), or "Use
+  another server" for development (or a `ballast://connect?server=…` link). OAuth 2.1 with PKCE; tokens in the
+  Keychain. When the workspace's plan ends it turns read-only: edits wait on the Mac and are sent once access is back.
 - **Offline first**: a local SQLite mirror and an outbox of edits, replayed in order when the server answers again.
   Edits from other devices arrive through the change feed. Conflicts are settled per session (see
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) and a replaced version can be restored in one click.
