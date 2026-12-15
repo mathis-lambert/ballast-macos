@@ -38,9 +38,9 @@ private func setUp() throws -> (FakeServer, LocalStore, SyncEngine) {
         #expect(server.entries[first.id]?.endedAt == t0.addingTimeInterval(600))
         #expect(server.entries[second.id]?.endedAt == t0.addingTimeInterval(1200))
         #expect(server.entries[second.id]?.title == "standup")
-        // The mirror took the server's versions and rates.
+        // The mirror took the server's versions.
         #expect(try store.entry(first.id)?.version == server.entries[first.id]?.version)
-        #expect(try store.entry(second.id)?.hourlyRate == "100")
+        #expect(try store.entry(second.id)?.version == server.entries[second.id]?.version)
         #expect(try store.overwritten().isEmpty)
     }
 
@@ -146,7 +146,7 @@ private func setUp() throws -> (FakeServer, LocalStore, SyncEngine) {
         server.statements = [
             Statement(
                 id: UUID(), clientId: client.id, clientName: client.name, periodFrom: "2026-11-01",
-                periodTo: "2026-11-30", state: .handedOff, total: "22638.00", currency: "DKK")
+                periodTo: "2026-11-30", state: .handedOff)
         ]
         let start = ago(-3600)
         try store.save(

@@ -78,7 +78,7 @@ final class FakeServer: Transport, @unchecked Sendable {
             var entry = TimeEntry(
                 id: id, projectId: values.projectId, kind: values.kind ?? .work, title: values.title,
                 startedAt: values.startedAt,
-                endedAt: values.endedAt, billable: true, hourlyRate: "100", currency: "EUR")
+                endedAt: values.endedAt, billable: true)
             bump(&entry)
             return ok(entry, 201)
         default:

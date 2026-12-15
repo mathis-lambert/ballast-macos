@@ -117,6 +117,7 @@ private func at(_ string: String) -> Date { ISO8601.parse(string)! }
 @Suite struct MigrationTests {
     /// A mirror from before statements keeps its sessions and clients: invoices become statements, the display
     /// name becomes the name.
+    /// Up to v4, which drops the prices Ballast no longer holds.
     @Test func v3KeepsWhatWasSynced() throws {
         let queue = try DatabaseQueue()
         try LocalStore.migrator.migrate(queue, upTo: "v2")

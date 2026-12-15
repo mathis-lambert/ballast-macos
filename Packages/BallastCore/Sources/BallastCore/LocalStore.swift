@@ -210,6 +210,22 @@ public final class LocalStore: Sendable {
                 t.column("to", .text).notNull()
             }
         }
+        // Ballast holds no prices any more: the billing tool's articles price the statements' quantities.
+        migrator.registerMigration("v4") { db in
+            try db.alter(table: "client") { t in t.drop(column: "currency") }
+            try db.alter(table: "project") { t in
+                t.drop(column: "hourlyRate")
+                t.drop(column: "currency")
+            }
+            try db.alter(table: "entry") { t in
+                t.drop(column: "hourlyRate")
+                t.drop(column: "currency")
+            }
+            try db.alter(table: "statement") { t in
+                t.drop(column: "total")
+                t.drop(column: "currency")
+            }
+        }
         return migrator
     }
 
@@ -411,8 +427,6 @@ public final class LocalStore: Sendable {
                     // More edits are queued: keep the local fields, take the server's bookkeeping.
                     local.version = server.version
                     local.seq = server.seq
-                    local.hourlyRate = server.hourlyRate
-                    local.currency = server.currency
                     local.statementId = server.statementId
                     try local.update(db)
                 }

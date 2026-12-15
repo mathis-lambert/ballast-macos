@@ -4,14 +4,12 @@ import Foundation
 public struct Client: Codable, Sendable, Hashable, Identifiable {
     public var id: UUID
     public var name: String
-    public var currency: String
     /// The language of the client's statements ("fr", "en"): session descriptions are written in it.
     public var language: String?
 
-    public init(id: UUID, name: String, currency: String = "EUR", language: String? = nil) {
+    public init(id: UUID, name: String, language: String? = nil) {
         self.id = id
         self.name = name
-        self.currency = currency
         self.language = language
     }
 }
@@ -25,8 +23,6 @@ public struct Project: Codable, Sendable, Hashable, Identifiable {
     /// pink, slate). Unknown names fall back to slate in the interface.
     public var color: String
     public var billable: Bool
-    public var hourlyRate: String?
-    public var currency: String?
     public var archivedAt: Date?
     public var seq: Int64
 
@@ -34,15 +30,13 @@ public struct Project: Codable, Sendable, Hashable, Identifiable {
 
     public init(
         id: UUID, clientId: UUID, name: String, color: String = "blue", billable: Bool = true,
-        hourlyRate: String? = nil, currency: String? = nil, archivedAt: Date? = nil, seq: Int64 = 0
+        archivedAt: Date? = nil, seq: Int64 = 0
     ) {
         self.id = id
         self.clientId = clientId
         self.name = name
         self.color = color
         self.billable = billable
-        self.hourlyRate = hourlyRate
-        self.currency = currency
         self.archivedAt = archivedAt
         self.seq = seq
     }
@@ -63,10 +57,6 @@ public struct TimeEntry: Codable, Sendable, Hashable, Identifiable {
     /// Nil while the timer runs.
     public var endedAt: Date?
     public var billable: Bool
-    /// Decimal string, frozen when the session was recorded. Empty for a session created offline until the
-    /// server resolves it.
-    public var hourlyRate: String
-    public var currency: String
     /// The statement that holds it: a draft reserves it, a statement handed off freezes it.
     public var statementId: UUID?
     public var version: Int
@@ -76,7 +66,7 @@ public struct TimeEntry: Codable, Sendable, Hashable, Identifiable {
 
     public init(
         id: UUID = UUID(), projectId: UUID, kind: EntryKind = .work, title: String = "", startedAt: Date,
-        endedAt: Date? = nil, billable: Bool = true, hourlyRate: String = "", currency: String = "",
+        endedAt: Date? = nil, billable: Bool = true,
         statementId: UUID? = nil,
         version: Int = 0, seq: Int64 = 0, deletedAt: Date? = nil, updatedAt: Date = .now
     ) {
@@ -87,8 +77,6 @@ public struct TimeEntry: Codable, Sendable, Hashable, Identifiable {
         self.startedAt = startedAt
         self.endedAt = endedAt
         self.billable = billable
-        self.hourlyRate = hourlyRate
-        self.currency = currency
         self.statementId = statementId
         self.version = version
         self.seq = seq
@@ -112,8 +100,7 @@ public struct TimeEntry: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// The body of `PUT /time/entries/{id}`. Rate and currency are left to the server, which keeps them while the
-/// project does not change.
+/// The body of `PUT /time/entries/{id}`. Sessions hold no price: the billing tool prices the statement's lines.
 public struct EntryInput: Codable, Sendable, Hashable {
     public var projectId: UUID
     public var kind: EntryKind?
@@ -162,15 +149,12 @@ public struct Statement: Codable, Sendable, Hashable, Identifiable {
     public var periodTo: String
     public var state: StatementState
     public var title: String
-    /// Decimal string, before tax.
-    public var total: String
-    public var currency: String
     /// The document's number in the billing tool, once known.
     public var externalNumber: String?
 
     public init(
         id: UUID, clientId: UUID, clientName: String? = nil, periodFrom: String, periodTo: String,
-        state: StatementState = .draft, title: String = "", total: String = "0", currency: String = "EUR",
+        state: StatementState = .draft, title: String = "",
         externalNumber: String? = nil
     ) {
         self.id = id
@@ -180,8 +164,6 @@ public struct Statement: Codable, Sendable, Hashable, Identifiable {
         self.periodTo = periodTo
         self.state = state
         self.title = title
-        self.total = total
-        self.currency = currency
         self.externalNumber = externalNumber
     }
 }
