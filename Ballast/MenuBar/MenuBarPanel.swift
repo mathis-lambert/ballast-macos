@@ -381,7 +381,8 @@ private struct ReviewRow: View {
     }
 }
 
-/// A statement waiting on you, opened on the web: "Hybird · November, 16h 58 to bill" or "…, draft to review".
+/// A statement waiting on you, opened on the web: "Hybird · November, 16h 58 to bill", "Hybird, 16h 58 unbilled"
+/// (time over several months) or "…, draft to review".
 private struct BillingRow: View {
     let model: AppModel
     let todo: BillingTodo
@@ -394,7 +395,7 @@ private struct BillingRow: View {
                 // The client gives way when space runs out; the month and what to do stay whole.
                 HStack(spacing: 4) {
                     Text(verbatim: names.client).lineLimit(1)
-                    Text(verbatim: "· \(names.month)").fixedSize()
+                    if let month = names.month { Text(verbatim: "· \(month)").fixedSize() }
                 }
                 .font(.callout.weight(.medium))
                 Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize()
@@ -405,24 +406,28 @@ private struct BillingRow: View {
         .help(help)
     }
 
-    private var names: (client: String, month: String) {
+    private var names: (client: String, month: String?) {
         switch todo {
         case .review(let statement): (statement.clientName ?? "", Display.month(statement.periodFrom))
-        case .prepare(_, let client, let month, _): (client, Display.month(month))
+        case .prepare(_, let client, let month, _): (client, month.map(Display.month))
         }
     }
 
     private var detail: String {
         switch todo {
         case .review: String(localized: "draft to review")
-        case .prepare(_, _, _, let hours):
-            String(localized: "\(Display.duration(Display.seconds(hours: hours))) to bill")
+        case .prepare(_, _, let month, let hours):
+            month == nil
+                ? String(localized: "\(Display.duration(Display.seconds(hours: hours))) unbilled")
+                : String(localized: "\(Display.duration(Display.seconds(hours: hours))) to bill")
         }
     }
 
     private var help: String {
         switch todo {
         case .review: String(localized: "Open the draft statement on the web to check it and hand it off.")
+        case .prepare(_, _, nil, _):
+            String(localized: "Time no statement holds yet, over several months. Prepare a statement on the web.")
         case .prepare: String(localized: "Prepare this month’s statement on the web.")
         }
     }

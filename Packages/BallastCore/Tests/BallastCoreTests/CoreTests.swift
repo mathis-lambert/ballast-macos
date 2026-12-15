@@ -150,18 +150,29 @@ private func at(_ string: String) -> Date { ISO8601.parse(string)! }
     let hybird = UUID()
     let acme = UUID()
 
-    func unbilled(_ client: UUID, _ name: String, from: String) -> Unbilled {
-        Unbilled(clientId: client, clientName: name, hours: "16.96", sessions: 15, from: from, to: "2026-12-14")
+    func unbilled(_ client: UUID, _ name: String, from: String, to: String = "2026-11-30") -> Unbilled {
+        Unbilled(clientId: client, clientName: name, hours: "16.96", sessions: 15, from: from, to: to)
     }
 
     @Test func aFinishedMonthWithUnbilledTimeIsToPrepare() {
         let todo = BillingTodo.list(
             statements: [], unbilled: [unbilled(hybird, "Hybird", from: "2026-11-28")], today: "2026-12-02")
         #expect(todo == [.prepare(clientId: hybird, clientName: "Hybird", month: "2026-11", hours: "16.96")])
+        // Time over several months, or running into this one: what is unbilled, without a month.
+        #expect(
+            BillingTodo.list(
+                statements: [],
+                unbilled: [
+                    Unbilled(
+                        clientId: hybird, clientName: "Hybird", hours: "40.00", sessions: 30, from: "2026-10-20",
+                        to: "2026-12-10")
+                ], today: "2026-12-15")
+                == [.prepare(clientId: hybird, clientName: "Hybird", month: nil, hours: "40.00")])
         // This month's time waits for the month to end.
         #expect(
             BillingTodo.list(
-                statements: [], unbilled: [unbilled(hybird, "Hybird", from: "2026-12-01")], today: "2026-12-15"
+                statements: [], unbilled: [unbilled(hybird, "Hybird", from: "2026-12-01", to: "2026-12-14")],
+                today: "2026-12-15"
             )
             .isEmpty)
     }

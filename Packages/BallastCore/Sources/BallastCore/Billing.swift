@@ -1,31 +1,37 @@
 import Foundation
 
 /// What waits on the user about billing, read from the statements and unbilled time the server last gave: a
-/// statement to review, or a past month with unbilled time and no statement yet. The web app prepares and hands
+/// statement to review, or unbilled time from a past month and no statement yet. The web app prepares and hands
 /// statements off; the Mac only points there.
 public enum BillingTodo: Sendable, Hashable, Identifiable {
     /// A draft to review before it's handed off.
     case review(Statement)
-    /// A finished month with unbilled sessions: `month` is "YYYY-MM".
-    case prepare(clientId: UUID, clientName: String, month: String, hours: String)
+    /// Unbilled sessions from before this month. `month` ("YYYY-MM") when all of them are in that one past month;
+    /// nil when they span several months or run into this one: `GET /time/unbilled` gives one total per client,
+    /// so `hours` is then everything unbilled, not one month's.
+    case prepare(clientId: UUID, clientName: String, month: String?, hours: String)
 
     public var id: String {
         switch self {
         case .review(let statement): "review.\(statement.id.uuidString.lowercased())"
-        case .prepare(let client, _, let month, _): "prepare.\(client.uuidString.lowercased()).\(month)"
+        case .prepare(let client, _, let month, _):
+            "prepare.\(client.uuidString.lowercased()).\(month ?? "unbilled")"
         }
     }
 
-    /// Drafts first (latest period first), then one month to prepare per client without a draft: the earliest
-    /// month before `today`'s ("YYYY-MM-DD", the business time zone's working day) that still has unbilled time.
+    /// Drafts first (latest period first), then one line per client without a draft whose unbilled time starts
+    /// before `today`'s month ("YYYY-MM-DD", the business time zone's working day).
     public static func list(statements: [Statement], unbilled: [Unbilled], today: String) -> [BillingTodo] {
         let thisMonth = String(today.prefix(7))
         let drafts = statements.filter { $0.state == .draft }.sorted { $0.periodFrom > $1.periodFrom }
         let withDraft = Set(drafts.map(\.clientId))
         let prepare = unbilled.sorted { $0.clientName < $1.clientName }.compactMap { row -> BillingTodo? in
-            let month = String(row.from.prefix(7))
-            guard month < thisMonth, !withDraft.contains(row.clientId) else { return nil }
-            return .prepare(clientId: row.clientId, clientName: row.clientName, month: month, hours: row.hours)
+            let first = String(row.from.prefix(7))
+            let last = String(row.to.prefix(7))
+            guard first < thisMonth, !withDraft.contains(row.clientId) else { return nil }
+            return .prepare(
+                clientId: row.clientId, clientName: row.clientName, month: first == last ? first : nil,
+                hours: row.hours)
         }
         return drafts.map(BillingTodo.review) + prepare
     }

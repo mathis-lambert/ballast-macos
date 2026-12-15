@@ -650,12 +650,11 @@ final class AppModel {
         switch todo {
         case .review(let statement): openWeb("statements/\(statement.id.uuidString.lowercased())")
         case .prepare(let client, _, let month, _):
+            // Without a month (time over several months), the web picks the period.
             openWeb(
                 "statements/new",
-                query: [
-                    URLQueryItem(name: "client", value: client.uuidString.lowercased()),
-                    URLQueryItem(name: "month", value: month),
-                ])
+                query: [URLQueryItem(name: "client", value: client.uuidString.lowercased())]
+                    + (month.map { [URLQueryItem(name: "month", value: $0)] } ?? []))
         }
     }
 

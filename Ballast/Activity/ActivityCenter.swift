@@ -418,8 +418,8 @@ final class ActivityCenter {
 
     static let billingNotification = "billing."
 
-    /// Once per client and month: a finished month with time to bill and no statement yet, from 9:00 in the
-    /// business time zone.
+    /// Once per client and month: a finished month with time to bill and no statement yet (or unbilled time over
+    /// several months, once a month), from 9:00 in the business time zone.
     private func announceFinishedMonths() {
         guard live, model.isSignedIn else { return }
         var calendar = Calendar(identifier: .gregorian)
@@ -427,18 +427,26 @@ final class ActivityCenter {
         guard calendar.component(.hour, from: .now) >= 9 else { return }
         let defaults = UserDefaults.standard
         var announced = Set(defaults.stringArray(forKey: "announcedMonths") ?? [])
+        let thisMonth = String(model.workingDay.day(of: .now).prefix(7))
         for todo in model.billing {
-            guard case .prepare(_, let client, let month, let hours) = todo, !announced.contains(todo.id) else {
-                continue
-            }
-            announced.insert(todo.id)
+            guard case .prepare(_, let client, let month, let hours) = todo else { continue }
+            let key = month == nil ? "\(todo.id).\(thisMonth)" : todo.id
+            guard !announced.contains(key) else { continue }
+            announced.insert(key)
+            let duration = Display.duration(Display.seconds(hours: hours))
             notifier.post(
                 Self.billingNotification + todo.id, .billing,
-                title: String(localized: "\(client)’s \(Display.month(month)) is ready to bill"),
-                body: String(
-                    localized:
-                        "\(Display.duration(Display.seconds(hours: hours))) no statement holds yet. Prepare it and hand it to your billing tool."
-                ))
+                title: month.map { String(localized: "\(client)’s \(Display.month($0)) is ready to bill") }
+                    ?? String(localized: "\(client) has unbilled time"),
+                body: month == nil
+                    ? String(
+                        localized:
+                            "\(duration) unbilled over several months. Prepare a statement and hand it to your billing tool."
+                    )
+                    : String(
+                        localized:
+                            "\(duration) no statement holds yet. Prepare it and hand it to your billing tool."
+                    ))
         }
         defaults.set(Array(announced).sorted().suffix(50), forKey: "announcedMonths")
     }
