@@ -9,6 +9,7 @@ final class FakeServer: Transport, @unchecked Sendable {
     var entries: [UUID: TimeEntry] = [:]
     var projects: [Project] = []
     var clients: [Client] = []
+    var statements: [Statement] = []
     var frozen: Set<UUID> = []
     var seq: Int64 = 0
     var reachable = true
@@ -40,6 +41,8 @@ final class FakeServer: Transport, @unchecked Sendable {
             return ok(page)
         }
         if path == "clients" { return ok(clients) }
+        if path == "statements" { return ok(statements) }
+        if path == "time/unbilled" { return ok([Unbilled]()) }
         guard path.hasPrefix("time/entries/"), let id = UUID(uuidString: String(path.dropFirst("time/entries/".count)))
         else {
             return status(404)
@@ -64,6 +67,7 @@ final class FakeServer: Transport, @unchecked Sendable {
                 if frozen.contains(id) { return status(409, "frozen") }
                 let values = handOver(input, id: id)
                 current.projectId = values.projectId
+                current.kind = values.kind ?? current.kind
                 current.title = values.title
                 current.startedAt = values.startedAt
                 current.endedAt = values.endedAt
@@ -72,7 +76,8 @@ final class FakeServer: Transport, @unchecked Sendable {
             }
             let values = handOver(input, id: id)
             var entry = TimeEntry(
-                id: id, projectId: values.projectId, title: values.title, startedAt: values.startedAt,
+                id: id, projectId: values.projectId, kind: values.kind ?? .work, title: values.title,
+                startedAt: values.startedAt,
                 endedAt: values.endedAt, billable: true, hourlyRate: "100", currency: "EUR")
             bump(&entry)
             return ok(entry, 201)

@@ -3,7 +3,7 @@ import Testing
 
 @testable import BallastCore
 
-private let client = Client(id: UUID(), legalName: "Hybird Energy", displayName: "Hybird")
+private let client = Client(id: UUID(), name: "Hybird Energy")
 private let project = Project(id: UUID(), clientId: client.id, name: "Agent platform", seq: 1)
 
 /// Whole seconds: the wire carries milliseconds.
@@ -138,7 +138,22 @@ private func setUp() throws -> (FakeServer, LocalStore, SyncEngine) {
         #expect(try store.entry(a.id)?.title == "a from web")
         #expect(try store.entry(b.id) == nil)
         #expect(try store.projects().map(\.name) == ["Agent platform"])
-        #expect(try store.clients().first?.name == "Hybird")
+        #expect(try store.clients().first?.name == "Hybird Energy")
+    }
+
+    @Test func statementsComeDownWithTheFeedAndAnAgentSessionKeepsItsKind() async throws {
+        let (server, store, engine) = try setUp()
+        server.statements = [
+            Statement(
+                id: UUID(), clientId: client.id, clientName: client.name, periodFrom: "2026-11-01",
+                periodTo: "2026-11-30", state: .handedOff, total: "22638.00", currency: "DKK")
+        ]
+        let start = ago(-3600)
+        try store.save(
+            TimeEntry(projectId: project.id, kind: .agent, title: "Claude Code", startedAt: start, endedAt: ago(-600)))
+        try await engine.sync()
+        #expect(try store.statements().map(\.state) == [.handedOff])
+        #expect(server.entries.values.map(\.kind) == [.agent])
     }
 
     @Test func deletingASessionThatNeverReachedTheServerQueuesNothing() async throws {

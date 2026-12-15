@@ -117,7 +117,7 @@ public struct QuickEntry: Sendable, Equatable {
             }
         }
         for client in clients {
-            let names = [client.name, client.legalName].map { normalize($0).split(separator: " ").map(String.init) }
+            let names = [client.name].map { normalize($0).split(separator: " ").map(String.init) }
             for name in names {
                 // A client's first word is enough ("hybird" for "Hybird Energy").
                 let short = Array(name.prefix(1))

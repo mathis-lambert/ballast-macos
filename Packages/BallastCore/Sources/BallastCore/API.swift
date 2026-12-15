@@ -52,6 +52,12 @@ public actor BallastAPI {
 
     public func clients() async throws -> [Client] { try await get("clients") }
 
+    /// Every statement, the latest period first.
+    public func statements() async throws -> [Statement] { try await get("statements") }
+
+    /// Per client, the finished sessions of your own work no statement holds yet.
+    public func unbilled() async throws -> [Unbilled] { try await get("time/unbilled") }
+
     public func changes(since cursor: Int64, limit: Int = 500) async throws -> ChangePage {
         try await get("time/changes", query: ["since": String(cursor), "limit": String(limit)])
     }

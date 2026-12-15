@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Testing
 
 @testable import BallastCore
@@ -21,7 +22,7 @@ private func at(_ string: String) -> Date { ISO8601.parse(string)! }
 }
 
 @Suite struct QuickEntryTests {
-    let client = Client(id: UUID(), legalName: "Hybird Energy SAS", displayName: "Hybird")
+    let client = Client(id: UUID(), name: "Hybird Energy")
     var projects: [Project] {
         [
             Project(id: UUID(), clientId: client.id, name: "Data pipeline"),
@@ -110,5 +111,71 @@ private func at(_ string: String) -> Date { ISO8601.parse(string)! }
         #expect(items.first { $0.name == "resource" }?.value == "https://b.example/api/v1")
         #expect(items.first { $0.name == "code_challenge" }?.value == OAuth.challenge(for: pending.verifier))
         #expect(items.first { $0.name == "redirect_uri" }?.value == "ballast://oauth/callback")
+    }
+}
+
+@Suite struct MigrationTests {
+    /// A mirror from before statements keeps its sessions and clients: invoices become statements, the display
+    /// name becomes the name.
+    @Test func v3KeepsWhatWasSynced() throws {
+        let queue = try DatabaseQueue()
+        try LocalStore.migrator.migrate(queue, upTo: "v2")
+        let client = UUID()
+        let entry = UUID()
+        let invoice = UUID()
+        try queue.write { db in
+            try db.execute(
+                sql:
+                    "INSERT INTO client (id, legalName, displayName, currency) VALUES (?, 'Hybird Energy ApS', 'Hybird', 'DKK')",
+                arguments: [client])
+            try db.execute(
+                sql: """
+                    INSERT INTO entry (id, projectId, title, startedAt, endedAt, billable, hourlyRate, currency, invoiceId,
+                    version, seq, updatedAt) VALUES (?, ?, 'Ellie', '2026-12-01 09:00:00.000', '2026-12-01 10:00:00.000', 1,
+                    '600', 'DKK', ?, 1, 1, '2026-12-01 10:00:00.000')
+                    """, arguments: [entry, UUID(), invoice])
+        }
+        try LocalStore.migrator.migrate(queue)
+        try queue.read { db in
+            #expect(try Client.fetchOne(db, key: client)?.name == "Hybird")
+            let migrated = try TimeEntry.fetchOne(db, key: entry)
+            #expect(migrated?.statementId == invoice)
+            #expect(migrated?.kind == .work)
+        }
+    }
+}
+
+@Suite struct BillingTodoTests {
+    let hybird = UUID()
+    let acme = UUID()
+
+    func unbilled(_ client: UUID, _ name: String, from: String) -> Unbilled {
+        Unbilled(clientId: client, clientName: name, hours: "16.96", sessions: 15, from: from, to: "2026-12-14")
+    }
+
+    @Test func aFinishedMonthWithUnbilledTimeIsToPrepare() {
+        let todo = BillingTodo.list(
+            statements: [], unbilled: [unbilled(hybird, "Hybird", from: "2026-11-28")], today: "2026-12-02")
+        #expect(todo == [.prepare(clientId: hybird, clientName: "Hybird", month: "2026-11", hours: "16.96")])
+        // This month's time waits for the month to end.
+        #expect(
+            BillingTodo.list(
+                statements: [], unbilled: [unbilled(hybird, "Hybird", from: "2026-12-01")], today: "2026-12-15"
+            )
+            .isEmpty)
+    }
+
+    @Test func aDraftIsReviewedInsteadOfPreparedAgain() {
+        let draft = Statement(
+            id: UUID(), clientId: hybird, clientName: "Hybird", periodFrom: "2026-11-01", periodTo: "2026-11-30")
+        let handedOff = Statement(
+            id: UUID(), clientId: acme, clientName: "Acme", periodFrom: "2026-10-01", periodTo: "2026-10-31",
+            state: .handedOff)
+        let todo = BillingTodo.list(
+            statements: [handedOff, draft],
+            unbilled: [unbilled(hybird, "Hybird", from: "2026-11-03"), unbilled(acme, "Acme", from: "2026-11-10")],
+            today: "2026-12-02")
+        #expect(
+            todo == [.review(draft), .prepare(clientId: acme, clientName: "Acme", month: "2026-11", hours: "16.96")])
     }
 }

@@ -27,7 +27,7 @@ public struct Overwritten: Codable, Sendable, Hashable, Identifiable, FetchableR
         case newerElsewhere
         /// This Mac's edit was later: it replaced the server's version, which is kept.
         case replacedByThisMac
-        /// The session is billed by an issued invoice: the server's version stands.
+        /// The session is held by a statement handed off: the server's version stands.
         case frozen
         /// Deleted on another device.
         case deletedElsewhere
@@ -56,6 +56,14 @@ extension Project: FetchableRecord, PersistableRecord {
 
 extension Client: FetchableRecord, PersistableRecord {
     public static let databaseTableName = "client"
+}
+
+extension Statement: FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "statement"
+}
+
+extension Unbilled: FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "unbilled"
 }
 
 /// The local SQLite mirror of the server's projects and sessions and the outbox of writes not yet sent. Its
@@ -168,6 +176,40 @@ public final class LocalStore: Sendable {
         migrator.registerMigration("v2") { db in
             try db.alter(table: "client") { t in t.add(column: "language", .text) }
         }
+        // Statements replace invoices: a session is held by a statement, and is your work or an agent's. Clients
+        // have one name. Replaced versions saved before have no kind and can't be restored any more: dropped.
+        migrator.registerMigration("v3") { db in
+            try db.execute(sql: "UPDATE client SET legalName = COALESCE(NULLIF(displayName, ''), legalName)")
+            try db.alter(table: "client") { t in
+                t.rename(column: "legalName", to: "name")
+                t.drop(column: "displayName")
+            }
+            try db.alter(table: "entry") { t in
+                t.rename(column: "invoiceId", to: "statementId")
+                t.add(column: "kind", .text).notNull().defaults(to: "work")
+            }
+            try db.execute(sql: "DELETE FROM overwritten")
+            try db.create(table: "statement") { t in
+                t.primaryKey("id", .blob)
+                t.column("clientId", .blob).notNull()
+                t.column("clientName", .text)
+                t.column("periodFrom", .text).notNull()
+                t.column("periodTo", .text).notNull()
+                t.column("state", .text).notNull()
+                t.column("title", .text).notNull()
+                t.column("total", .text).notNull()
+                t.column("currency", .text).notNull()
+                t.column("externalNumber", .text)
+            }
+            try db.create(table: "unbilled") { t in
+                t.primaryKey("clientId", .blob)
+                t.column("clientName", .text).notNull()
+                t.column("hours", .text).notNull()
+                t.column("sessions", .integer).notNull()
+                t.column("from", .text).notNull()
+                t.column("to", .text).notNull()
+            }
+        }
         return migrator
     }
 
@@ -197,24 +239,26 @@ public final class LocalStore: Sendable {
 
     // MARK: Reads
 
-    public func clients() throws -> [Client] { try db.read { try Client.order(Column("legalName")).fetchAll($0) } }
+    public func clients() throws -> [Client] { try db.read { try Client.order(Column("name")).fetchAll($0) } }
     public func projects() throws -> [Project] { try db.read { try Project.order(Column("name")).fetchAll($0) } }
 
     public func entry(_ id: UUID) throws -> TimeEntry? { try db.read { try TimeEntry.fetchOne($0, key: id) } }
 
-    /// Live sessions started in `interval`, oldest first.
-    public func entries(in interval: DateInterval) throws -> [TimeEntry] {
+    /// Live sessions of `kind` (your own work unless asked) started in `interval`, oldest first.
+    public func entries(in interval: DateInterval, kind: EntryKind = .work) throws -> [TimeEntry] {
         try db.read { db in
-            try TimeEntry.filter(Column("deletedAt") == nil)
+            try TimeEntry.filter(Column("deletedAt") == nil && Column("kind") == kind.rawValue)
                 .filter(Column("startedAt") >= interval.start && Column("startedAt") < interval.end)
                 .order(Column("startedAt")).fetchAll(db)
         }
     }
 
-    /// The last `limit` live sessions, most recent first.
+    /// The last `limit` live sessions of your own work, most recent first.
     public func recentEntries(limit: Int) throws -> [TimeEntry] {
         try db.read {
-            try TimeEntry.filter(Column("deletedAt") == nil).order(Column("startedAt").desc).limit(limit).fetchAll($0)
+            try TimeEntry.filter(Column("deletedAt") == nil && Column("kind") == EntryKind.work.rawValue).order(
+                Column("startedAt").desc
+            ).limit(limit).fetchAll($0)
         }
     }
 
@@ -310,12 +354,13 @@ public final class LocalStore: Sendable {
             var restored = record.snapshot
             if let current = try TimeEntry.fetchOne(db, key: restored.id), current.deletedAt == nil {
                 restored.version = current.version
-                restored.invoiceId = current.invoiceId
+                restored.statementId = current.statementId
                 try Self.edit(db, restored, at: at)
             } else {
                 if let gone = try TimeEntry.fetchOne(db, key: restored.id) { try gone.delete(db) }
                 restored = TimeEntry(
-                    projectId: restored.projectId, title: restored.title, startedAt: restored.startedAt,
+                    projectId: restored.projectId, kind: restored.kind, title: restored.title,
+                    startedAt: restored.startedAt,
                     endedAt: restored.endedAt, billable: restored.billable, updatedAt: at)
                 try restored.insert(db)
                 try Self.enqueue(db, restored, kind: .put, at: at)
@@ -368,7 +413,7 @@ public final class LocalStore: Sendable {
                     local.seq = server.seq
                     local.hourlyRate = server.hourlyRate
                     local.currency = server.currency
-                    local.invoiceId = server.invoiceId
+                    local.statementId = server.statementId
                     try local.update(db)
                 }
             } else if try OutboxOp.filter(Column("entryId") == op.entryId).fetchCount(db) == 0 {
@@ -446,10 +491,29 @@ public final class LocalStore: Sendable {
         }
     }
 
+    /// What the server last said about statements and time no statement holds yet (read-only here: the web app
+    /// and agents prepare and hand them off).
+    public func replaceBilling(statements: [Statement], unbilled: [Unbilled]) throws {
+        try db.write { db in
+            try Statement.deleteAll(db)
+            for statement in statements { try statement.insert(db) }
+            try Unbilled.deleteAll(db)
+            for row in unbilled { try row.insert(db) }
+        }
+    }
+
+    public func statements() throws -> [Statement] {
+        try db.read { try Statement.order(Column("periodFrom").desc, Column("clientName")).fetchAll($0) }
+    }
+
+    public func unbilled() throws -> [Unbilled] {
+        try db.read { try Unbilled.order(Column("clientName")).fetchAll($0) }
+    }
+
     /// Forgets everything that came from a server (on sign-out or a different server).
     public func reset() throws {
         try db.write { db in
-            for table in ["entry", "project", "client", "outbox", "overwritten", "meta"] {
+            for table in ["entry", "project", "client", "statement", "unbilled", "outbox", "overwritten", "meta"] {
                 try db.execute(sql: "DELETE FROM \(table)")
             }
         }

@@ -3,7 +3,7 @@ import Foundation
 /// Settles the local mirror with the server: first replays the outbox in order, then pulls the change feed.
 ///
 /// Conflicts are resolved per session, never per workspace:
-/// - a session billed by an issued invoice always keeps the server's version;
+/// - a session held by a statement handed off always keeps the server's version;
 /// - otherwise the latest edit wins (this Mac's `editedAt` against the server's `updatedAt`), and the version it
 ///   replaced is kept for one-click restore;
 /// - two timers started offline on different devices resolve like a switch, on the server: the earlier one
@@ -74,14 +74,14 @@ public actor SyncEngine {
         }
     }
 
-    /// A 409: either a newer version on the server, or an integrity rule (a billed session) refusing it.
+    /// A 409: either a newer version on the server, or an integrity rule (a session held by a statement) refusing it.
     func resolve(_ op: OutboxOp, message: String) async throws {
         guard let server = try await api.entry(op.entryId) else {
             try store.yield(op.entryId, to: nil, reason: .deletedElsewhere, message: message)
             return
         }
-        if server.isBilled || server.version == op.baseVersion {
-            // Same version yet refused: the integrity trigger. The billed version stands.
+        if server.isHeld || server.version == op.baseVersion {
+            // Same version yet refused: the integrity trigger. The held version stands.
             try store.yield(op.entryId, to: server, reason: .frozen, message: message)
         } else if op.editedAt > server.updatedAt {
             // This Mac's edit is the latest: send it again on top of the server's version, keeping that one.
@@ -103,6 +103,10 @@ public actor SyncEngine {
             if !page.more { break }
         }
         if let clients = try? await api.clients() { try store.replaceClients(clients) }
+        // Statements are shown, never synced back: a failure here leaves the last ones in place.
+        if let statements = try? await api.statements(), let unbilled = try? await api.unbilled() {
+            try store.replaceBilling(statements: statements, unbilled: unbilled)
+        }
         try store.setMeta("lastSync", Date.now)
     }
 }
