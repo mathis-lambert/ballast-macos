@@ -53,6 +53,15 @@
                                     message: String(localized: "Timer started"), detail: "Hybird · Agent platform",
                                     symbol: "play.circle.fill"), undo: {}),
                             appearance: appearance, to: "\(dir)/hud-\(name).png")
+                        // Sign-in and what the panel says when the account is signed out or read-only.
+                        render(
+                            VStack(spacing: 12) {
+                                SignInView(model: model)
+                                ExpiredNotice(model: model)
+                                ReadOnlyNotice(model: model)
+                            }
+                            .padding(14).frame(width: 300),
+                            appearance: appearance, to: "\(dir)/notices-\(name).png")
                         render(
                             ShortcutSettings(model: model, hotkeys: hotkeys),
                             appearance: appearance, to: "\(dir)/settings-\(name).png",

@@ -31,7 +31,14 @@ private struct AccountSettings: View {
         Form {
             Section("Ballast") {
                 if let account = model.account {
-                    LabeledContent("Server", value: account.server.absoluteString)
+                    if let info = model.accountInfo {
+                        LabeledContent("Account", value: info.email)
+                        if !info.workspace.isEmpty { LabeledContent("Workspace", value: info.workspace) }
+                        LabeledContent("Access", value: accessLabel(info))
+                    }
+                    if account.server != AppModel.defaultServer {
+                        LabeledContent("Server", value: account.server.absoluteString)
+                    }
                     LabeledContent("Status", value: status)
                     if let last = model.lastSync {
                         LabeledContent("Last sync", value: last.formatted(date: .abbreviated, time: .shortened))
@@ -39,6 +46,9 @@ private struct AccountSettings: View {
                     LabeledContent("Waiting to be sent", value: "\(model.pending)")
                     HStack {
                         Button("Sync now") { Task { await model.syncNow() } }
+                        if model.accountInfo != nil {
+                            Button("Account settings…") { model.openAccountSettings() }
+                        }
                         Spacer()
                         Button("Sign out", role: .destructive) { Task { await model.signOut() } }
                     }
@@ -73,6 +83,8 @@ private struct AccountSettings: View {
 
     private var status: String {
         switch model.connection {
+        case .online where model.writesPaused:
+            String(localized: "Read-only: changes are sent once access is back")
         case .online: String(localized: "Connected")
         case .offline(let since):
             String(localized: "Offline since \(since.formatted(date: .omitted, time: .shortened))")

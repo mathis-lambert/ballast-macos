@@ -42,6 +42,10 @@ final class AppModel {
     private(set) var billing: [BillingTodo] = []
     private(set) var pending = 0
     private(set) var lastSync: Date?
+    /// The account and its access, as the server last described it (nil from a server without `GET /account`).
+    private(set) var accountInfo: AccountInfo?
+    /// The workspace is read-only (its plan ended): edits are kept here and sent once access is back.
+    private(set) var writesPaused = false
     var signInError: String?
     /// Ticks every few seconds while a timer runs, for the menu-bar reading.
     private(set) var now = Date.now
@@ -73,6 +77,11 @@ final class AppModel {
     @ObservationIgnored private let path = NWPathMonitor()
     @ObservationIgnored private var backoff: TimeInterval = 5
     @ObservationIgnored private var isSyncing = false
+    /// The last round sent or settled something: more may follow at once.
+    @ObservationIgnored private var madeProgress = false
+
+    /// The hosted Ballast. Another server (development, testing) is chosen at sign-in.
+    static let defaultServer = URL(string: "https://app.getballast.fr")!
 
     init(store: LocalStore, activityStore: ActivityStore, transport: Transport = URLSessionTransport()) {
         self.store = store
@@ -104,6 +113,9 @@ final class AppModel {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in Task { @MainActor in self?.kick() } }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in Task { @MainActor in self?.retryWrites() } }
     }
 
     // MARK: Derived
@@ -423,6 +435,7 @@ final class AppModel {
                     today: workingDay.day(of: .now)))
             update(\.pending, try store.pendingCount())
             update(\.lastSync, store.meta("lastSync"))
+            update(\.accountInfo, store.meta("accountInfo", as: AccountInfo.self))
         } catch {
             log.error("reading the mirror failed")
         }
@@ -437,7 +450,8 @@ final class AppModel {
     #if DEBUG
         /// Snapshots only: shows the signed-in interface over the local mirror, without a server.
         func simulateSignedIn() {
-            guard account == nil, let server = URL(string: "https://ballast.example.com") else { return }
+            guard account == nil else { return }
+            let server = Self.defaultServer
             account = OAuth.Account(
                 issuer: server, server: server, clientId: "snapshot",
                 metadata: OAuth.Metadata(
@@ -460,6 +474,11 @@ final class AppModel {
     }
 
     // MARK: Sign in with Ballast
+
+    /// Signs in to the hosted Ballast, or to the server already signed in to (sign in again).
+    func signIn() async {
+        await signIn((account?.server ?? Self.defaultServer).absoluteString)
+    }
 
     func signIn(_ text: String) async {
         signInError = nil
@@ -566,6 +585,9 @@ final class AppModel {
         self.account = nil
         UserDefaults.standard.removeObject(forKey: "account")
         connection = .signedOut
+        writesPaused = false
+        try? store.setMeta("accountInfo", AccountInfo?.none)
+        reload()
     }
 
     private func connect(_ account: OAuth.Account) {
@@ -585,11 +607,23 @@ final class AppModel {
     /// Asks the loop to sync now (after an edit, when the network returns, on wake).
     func kick() { kicked = true }
 
+    /// Tries the writes a read-only workspace held back, now rather than at the next half-hour retry (the app
+    /// became active, the panel opened).
+    func retryWrites() {
+        guard writesPaused, let engine else { return }
+        Task {
+            await engine.retryWrites()
+            kick()
+        }
+    }
+
     private func runLoop() async {
         while !Task.isCancelled {
             await syncOnce()
-            // Waiting writes are retried soon, with backoff while offline; otherwise poll the feed every minute.
-            let interval: TimeInterval = isOffline ? backoff : pending > 0 ? 3 : 60
+            // Waiting writes are retried soon while they go through, with backoff while offline; otherwise (writes
+            // paused or held back) poll the feed every minute. A read-only workspace retries its writes every half
+            // hour, in the engine.
+            let interval: TimeInterval = isOffline ? backoff : pending > 0 && madeProgress && !writesPaused ? 3 : 60
             var waited: TimeInterval = 0
             kicked = false
             while waited < interval && !kicked && !Task.isCancelled {
@@ -609,9 +643,11 @@ final class AppModel {
         isSyncing = true
         defer { isSyncing = false }
         do {
-            try await engine.sync()
+            let report = try await engine.sync()
             connection = .online
             backoff = 5
+            madeProgress = report.sent + report.conflicts > 0
+            writesPaused = report.writesPaused
         } catch let error as APIError {
             switch error {
             case .offline, .unavailable:
@@ -638,6 +674,8 @@ final class AppModel {
         case OAuth.Failure.registrationRefused(let reason), OAuth.Failure.tokenRefused(let reason):
             reason.isEmpty ? String(localized: "The server refused the sign-in. Try again.") : reason
         case APIError.offline: String(localized: "The server can’t be reached.")
+        case APIError.planRequired:
+            String(localized: "Your Ballast access ended: sessions are kept on this Mac and sent once it’s back.")
         case APIError.rejected(_, let message) where !message.isEmpty: message
         default: String(localized: "Something went wrong. Try again.")
         }
@@ -657,6 +695,9 @@ final class AppModel {
                     + (month.map { [URLQueryItem(name: "month", value: $0)] } ?? []))
         }
     }
+
+    /// The account's settings on the web, where access is renewed.
+    func openAccountSettings() { openWeb("settings", query: [URLQueryItem(name: "tab", value: "account")]) }
 
     func openWeb(_ path: String = "", query: [URLQueryItem] = []) {
         guard let account,

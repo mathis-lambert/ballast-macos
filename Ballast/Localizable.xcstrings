@@ -21,6 +21,16 @@
         }
       }
     },
+    "%@ has unbilled time": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a du temps non facturé"
+          }
+        }
+      }
+    },
     "%@ no statement holds yet. Prepare it and hand it to your billing tool.": {
       "localizations": {
         "fr": {
@@ -37,6 +47,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ à facturer"
+          }
+        }
+      }
+    },
+    "%@ unbilled": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ non facturé"
+          }
+        }
+      }
+    },
+    "%@ unbilled over several months. Prepare a statement and hand it to your billing tool.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ non facturé sur plusieurs mois. Préparez un relevé et transmettez-le à votre outil de facturation."
           }
         }
       }
@@ -107,6 +137,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ : %2$@ est prêt à facturer"
+          }
+        }
+      }
+    },
+    "%lld changes wait on this Mac until you sign in again.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change waits on this Mac until you sign in again."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes wait on this Mac until you sign in again."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld modification attend sur ce Mac jusqu’à ce que vous vous reconnectiez."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld modifications attendent sur ce Mac jusqu’à ce que vous vous reconnectiez."
+                }
+              }
+            }
           }
         }
       }
@@ -402,12 +472,42 @@
         }
       }
     },
+    "Access": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accès"
+          }
+        }
+      }
+    },
     "Accessibility": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Accessibilité"
+          }
+        }
+      }
+    },
+    "Account": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compte"
+          }
+        }
+      }
+    },
+    "Account settings…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages du compte…"
           }
         }
       }
@@ -428,6 +528,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Actions"
+          }
+        }
+      }
+    },
+    "Active": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actif"
           }
         }
       }
@@ -1162,16 +1272,6 @@
         }
       }
     },
-    "Enter the address of your Ballast. You approve this Mac in the browser; nothing else is shared.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisissez l’adresse de votre Ballast. Vous autorisez ce Mac dans le navigateur ; rien d’autre n’est partagé."
-          }
-        }
-      }
-    },
     "Enter your Ballast address, like ballast.example.com.": {
       "localizations": {
         "fr": {
@@ -1278,6 +1378,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "GitHub, Linear, Slack et les autres se connectent sur le web. Leur activité aide à décrire les sessions."
+          }
+        }
+      }
+    },
+    "Grace period": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Délai de grâce"
+          }
+        }
+      }
+    },
+    "Grace period until %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Délai de grâce jusqu’au %@"
           }
         }
       }
@@ -1682,6 +1802,16 @@
         }
       }
     },
+    "Offered": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offert"
+          }
+        }
+      }
+    },
     "Offline": {
       "localizations": {
         "fr": {
@@ -1762,6 +1892,16 @@
         }
       }
     },
+    "Open account settings": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les réglages du compte"
+          }
+        }
+      }
+    },
     "Open at login": {
       "localizations": {
         "fr": {
@@ -1788,6 +1928,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ouvrir la palette"
+          }
+        }
+      }
+    },
+    "Open your account settings on the web.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les réglages de votre compte sur le web."
           }
         }
       }
@@ -1918,6 +2068,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quitter Ballast"
+          }
+        }
+      }
+    },
+    "Read-only": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture seule"
+          }
+        }
+      }
+    },
+    "Read-only: changes are sent once access is back": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture seule : les modifications seront envoyées au retour de l’accès"
           }
         }
       }
@@ -2292,22 +2462,22 @@
         }
       }
     },
-    "Sign in": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se connecter"
-          }
-        }
-      }
-    },
     "Sign in again": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Se reconnecter"
+          }
+        }
+      }
+    },
+    "Sign in to Ballast": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter à Ballast"
           }
         }
       }
@@ -2328,16 +2498,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connectez-vous à votre serveur Ballast pour qu’il rédige les descriptions."
-          }
-        }
-      }
-    },
-    "Sign in with Ballast": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se connecter avec Ballast"
           }
         }
       }
@@ -2602,6 +2762,16 @@
         }
       }
     },
+    "Subscribed": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abonné"
+          }
+        }
+      }
+    },
     "Suggestions": {
       "localizations": {
         "fr": {
@@ -2842,6 +3012,16 @@
         }
       }
     },
+    "Time no statement holds yet, over several months. Prepare a statement on the web.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du temps qu’aucun relevé ne contient encore, sur plusieurs mois. Préparez un relevé sur le web."
+          }
+        }
+      }
+    },
     "Timer": {
       "localizations": {
         "fr": {
@@ -2972,6 +3152,26 @@
         }
       }
     },
+    "Trial": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essai"
+          }
+        }
+      }
+    },
+    "Trial until %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essai jusqu’au %@"
+          }
+        }
+      }
+    },
     "Turn off to set an end time.": {
       "localizations": {
         "fr": {
@@ -3058,6 +3258,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Les mises à jour viennent avec les versions distribuées de Ballast pour Mac."
+          }
+        }
+      }
+    },
+    "Use another server": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser un autre serveur"
+          }
+        }
+      }
+    },
+    "Use the Ballast service": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser le service Ballast"
           }
         }
       }
@@ -3252,6 +3472,16 @@
         }
       }
     },
+    "Workspace": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace de travail"
+          }
+        }
+      }
+    },
     "Writing a description…": {
       "localizations": {
         "fr": {
@@ -3292,22 +3522,32 @@
         }
       }
     },
+    "You approve this Mac in the browser; nothing else is shared.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous autorisez ce Mac dans le navigateur ; rien d’autre n’est partagé."
+          }
+        }
+      }
+    },
+    "Your Ballast access ended: sessions are kept on this Mac and sent once it’s back.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre accès à Ballast a pris fin : les sessions sont gardées sur ce Mac et envoyées à son retour."
+          }
+        }
+      }
+    },
     "Your commits in the work folders’ git repositories, up to two levels inside: times, branches, subjects.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Vos commits dans les dépôts git des dossiers de travail, jusqu’à deux niveaux à l’intérieur : heures, branches, sujets."
-          }
-        }
-      }
-    },
-    "Your edits stay on this Mac until then.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vos modifications restent sur ce Mac d’ici là."
           }
         }
       }
@@ -3328,6 +3568,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Votre serveur rédige à partir des services connectés et d’un résumé condensé de l’activité de ce Mac (4 000 caractères au plus). L’activité brute reste ici."
+          }
+        }
+      }
+    },
+    "Your sessions stay on this Mac until you sign in again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos sessions restent sur ce Mac jusqu’à ce que vous vous reconnectiez."
+          }
+        }
+      }
+    },
+    "You’re signed out": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous êtes déconnecté"
           }
         }
       }

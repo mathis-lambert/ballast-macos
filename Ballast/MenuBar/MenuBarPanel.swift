@@ -14,7 +14,11 @@ struct MenuBarPanel: View {
                 SignInView(model: model).padding(.horizontal, 14).padding(.bottom, 14)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
-                    if model.connection == .expired { ExpiredNotice(model: model) }
+                    if model.connection == .expired {
+                        ExpiredNotice(model: model)
+                    } else if model.writesPaused {
+                        ReadOnlyNotice(model: model)
+                    }
                     TimerCard(model: model)
                     ActivityProposals(model: model, activity: activity)
                     Totals(model: model).padding(.horizontal, 4)
@@ -28,6 +32,11 @@ struct MenuBarPanel: View {
                 ForEach(model.billing.prefix(2)) { todo in
                     BillingRow(model: model, todo: todo).padding(.horizontal, 5)
                 }
+                if !model.writesPaused, model.accountInfo?.access.endingSoon == true,
+                    let end = accessEnd(model.accountInfo)
+                {
+                    AccessRow(model: model, text: end).padding(.horizontal, 5)
+                }
                 Spacer().frame(height: 6)
             }
             Divider().padding(.horizontal, 12)
@@ -38,6 +47,7 @@ struct MenuBarPanel: View {
         .background(Theme.panel)
         .onAppear {
             model.reload()
+            model.retryWrites()
             model.kick()
             activity.panelVisible = true
             activity.refreshAgentLanes()
@@ -433,6 +443,25 @@ private struct BillingRow: View {
     }
 }
 
+/// A trial or grace period ending soon, one discreet line that opens the account's settings on the web.
+private struct AccessRow: View {
+    let model: AppModel
+    let text: String
+    var body: some View {
+        MenuRow {
+            model.openAccountSettings()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "calendar").foregroundStyle(.secondary).imageScale(.small)
+                Text(verbatim: text).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: "arrow.up.forward").font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .help("Open your account settings on the web.")
+    }
+}
+
 /// Online, syncing, offline with what is waiting: a dot and a few words, on the right of the header.
 struct SyncStatus: View {
     let model: AppModel
@@ -455,6 +484,7 @@ struct SyncStatus: View {
                 Theme.warning
             )
         case .expired: (String(localized: "Signed out"), Theme.danger)
+        case .online where model.writesPaused: (String(localized: "Read-only"), Theme.warning)
         case .online where model.pending > 0: (String(localized: "\(model.pending) to send"), Theme.accent)
         case .online:
             model.lastSync.map {
@@ -470,25 +500,6 @@ struct SyncStatus: View {
                 localized: "The server can’t be reached. Edits are kept on this Mac and sent when it answers.")
         }
         return ""
-    }
-}
-
-struct ExpiredNotice: View {
-    let model: AppModel
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "person.crop.circle.badge.exclamationmark").foregroundStyle(Theme.danger)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Sign in again").font(.headline)
-                Text("Your edits stay on this Mac until then.").font(.subheadline).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button("Sign in") {
-                if let server = model.account?.server { Task { await model.signIn(server.absoluteString) } }
-            }
-            .buttonStyle(.outline)
-        }
-        .card(padding: 12)
     }
 }
 
