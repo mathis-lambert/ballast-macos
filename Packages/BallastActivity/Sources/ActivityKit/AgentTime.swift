@@ -78,37 +78,82 @@ public enum AgentTime {
         .sorted { ($0.interval.start, $0.projectId.uuidString) < ($1.interval.start, $1.projectId.uuidString) }
     }
 
-    /// The writes that make the agent sessions already recorded (`existing`, `kind: .agent`) match `pieces`. A
-    /// session a statement holds is left as it is, and its time is not recorded twice. A recorded session that
-    /// overlaps a piece becomes it (pieces grow and merge as stretches come in); the others overlapping the same
-    /// piece are absorbed and deleted. A session no piece overlaps is never touched: clearing activity on this
-    /// Mac doesn't delete time from the server.
-    public static func reconcile(_ pieces: [Piece], existing: [TimeEntry]) -> (save: [TimeEntry], delete: [TimeEntry]) {
-        let held = existing.filter(\.isHeld)
-        var open = existing.filter { !$0.isHeld && $0.endedAt != nil }
-        var save: [TimeEntry] = []
+    /// The writes that make the agent sessions this Mac recorded match `pieces`.
+    ///
+    /// `existing` is every live agent session overlapping `window`; this Mac changes or deletes only those it
+    /// recorded itself (`recordedHere`), never one a statement holds, one an agent logged itself, one another Mac
+    /// recorded or one that started before `window` (its start can't be seen any more). Those only count as
+    /// covered: their time is never recorded twice, whatever their project.
+    ///
+    /// A session recorded here that overlaps a piece becomes it, keeping its project: a stretch keeps the project
+    /// it was recorded on, even when the client's usual project changed since. Pieces grow and merge as stretches
+    /// come in; the other sessions overlapping the same piece are absorbed and deleted. Where your own work
+    /// (`yours`) now covers a session recorded here, it shrinks, splits or goes. A session no piece overlaps is
+    /// otherwise never touched: clearing activity on this Mac doesn't delete time from the server.
+    public static func reconcile(
+        _ pieces: [Piece], existing: [TimeEntry], recordedHere: Set<UUID>, yours: [DateInterval],
+        window: DateInterval
+    ) -> (save: [TimeEntry], delete: [TimeEntry]) {
+        let finished = existing.filter { $0.kind == .agent && $0.deletedAt == nil && $0.endedAt != nil }
+        func isMine(_ entry: TimeEntry) -> Bool {
+            recordedHere.contains(entry.id) && !entry.isHeld && entry.startedAt >= window.start
+        }
+        let covered = finished.filter { !isMine($0) }.compactMap(\.interval)
+        let parts = pieces.flatMap { piece in
+            subtracting(covered, from: [piece.interval]).filter { $0.duration >= 60 }.map { (piece, $0) }
+        }
+        var open = finished.filter(isMine).sorted {
+            ($0.startedAt, $0.id.uuidString) < ($1.startedAt, $1.id.uuidString)
+        }
+        var claimed: [Int: TimeEntry] = [:]
         var delete: [TimeEntry] = []
-        for piece in pieces {
-            let kept = held.filter { $0.projectId == piece.projectId }.compactMap(\.interval)
-            for part in subtracting(kept, from: [piece.interval]) where part.duration >= 60 {
+        // First the sessions of the piece's own project, then (for pieces still without one) any project's.
+        for sameProject in [true, false] {
+            for (index, (piece, part)) in parts.enumerated() where claimed[index] == nil {
                 let overlapping = open.filter {
-                    $0.projectId == piece.projectId && $0.interval?.intersects(part) == true
+                    (!sameProject || $0.projectId == piece.projectId) && $0.interval.map { overlap($0, part) } == true
                 }
+                guard let first = overlapping.first else { continue }
                 open.removeAll { entry in overlapping.contains { $0.id == entry.id } }
-                if var entry = overlapping.first {
-                    delete += overlapping.dropFirst()
-                    if entry.startedAt != part.start || entry.endedAt != part.end || entry.title != piece.title {
-                        entry.startedAt = part.start
-                        entry.endedAt = part.end
-                        entry.title = piece.title
-                        save.append(entry)
-                    }
-                } else {
-                    save.append(
-                        TimeEntry(
-                            projectId: piece.projectId, kind: .agent, title: piece.title, startedAt: part.start,
-                            endedAt: part.end))
+                claimed[index] = first
+                delete += overlapping.dropFirst()
+            }
+        }
+        var save: [TimeEntry] = []
+        for (index, (piece, part)) in parts.enumerated() {
+            if var entry = claimed[index] {
+                if entry.startedAt != part.start || entry.endedAt != part.end || entry.title != piece.title {
+                    entry.startedAt = part.start
+                    entry.endedAt = part.end
+                    entry.title = piece.title
+                    save.append(entry)
                 }
+            } else {
+                save.append(
+                    TimeEntry(
+                        projectId: piece.projectId, kind: .agent, title: piece.title, startedAt: part.start,
+                        endedAt: part.end))
+            }
+        }
+        // The sessions no piece claimed keep only the time nothing else covers now: not your work, not a piece.
+        let taken = yours + parts.map(\.1)
+        for entry in open {
+            guard let interval = entry.interval else { continue }
+            let rest = subtracting(taken, from: [interval]).filter { $0.duration >= 60 }
+            if rest == [interval] { continue }
+            guard let kept = rest.first else {
+                delete.append(entry)
+                continue
+            }
+            var shrunk = entry
+            shrunk.startedAt = kept.start
+            shrunk.endedAt = kept.end
+            save.append(shrunk)
+            for more in rest.dropFirst() {
+                save.append(
+                    TimeEntry(
+                        projectId: entry.projectId, kind: .agent, title: entry.title, startedAt: more.start,
+                        endedAt: more.end, billable: entry.billable))
             }
         }
         return (save, delete)
@@ -145,6 +190,9 @@ public enum AgentTime {
     public static func total(_ intervals: [DateInterval]) -> TimeInterval {
         union(intervals).reduce(0) { $0 + $1.duration }
     }
+
+    /// Whether two intervals share time (touching isn't enough).
+    static func overlap(_ a: DateInterval, _ b: DateInterval) -> Bool { a.start < b.end && b.start < a.end }
 
     static func clip(_ interval: DateInterval, to window: DateInterval) -> DateInterval? {
         let start = max(interval.start, window.start)

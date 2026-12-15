@@ -226,6 +226,13 @@ public final class LocalStore: Sendable {
                 t.drop(column: "currency")
             }
         }
+        // The agent sessions this Mac recorded from its own activity: the only ones it may change or delete. Those
+        // an agent logged itself (MCP) or another Mac recorded are only counted as covered.
+        migrator.registerMigration("v5") { db in
+            try db.create(table: "agentEntry") { t in
+                t.primaryKey("entryId", .blob)
+            }
+        }
         return migrator
     }
 
@@ -267,6 +274,22 @@ public final class LocalStore: Sendable {
                 .filter(Column("startedAt") >= interval.start && Column("startedAt") < interval.end)
                 .order(Column("startedAt")).fetchAll(db)
         }
+    }
+
+    /// Live sessions of `kind` that overlap `interval` (running ones included), oldest first: a session that started
+    /// before the interval and runs into it counts.
+    public func entries(overlapping interval: DateInterval, kind: EntryKind = .work) throws -> [TimeEntry] {
+        try db.read { db in
+            try TimeEntry.filter(Column("deletedAt") == nil && Column("kind") == kind.rawValue)
+                .filter(Column("startedAt") < interval.end)
+                .filter(Column("endedAt") == nil || Column("endedAt") > interval.start)
+                .order(Column("startedAt")).fetchAll(db)
+        }
+    }
+
+    /// The agent sessions this Mac recorded (`recordAgentTime`).
+    public func agentEntriesRecordedHere() throws -> Set<UUID> {
+        try db.read { db in Set(try UUID.fetchAll(db, sql: "SELECT entryId FROM agentEntry")) }
     }
 
     /// The last `limit` live sessions of your own work, most recent first.
@@ -335,31 +358,47 @@ public final class LocalStore: Sendable {
 
     /// Records any change to a session's fields (or a new finished session).
     public func save(_ entry: TimeEntry, at: Date = .now) throws {
-        try db.write { db in
-            if try TimeEntry.exists(db, key: entry.id) {
-                try Self.edit(db, entry, at: at)
-            } else {
-                var entry = entry
-                entry.version = 0
-                entry.updatedAt = at
-                try entry.insert(db)
-                try Self.enqueue(db, entry, kind: .put, at: at)
-            }
-        }
+        try db.write { db in try Self.save(db, entry, at: at) }
     }
 
     public func delete(_ id: UUID, at: Date = .now) throws {
+        try db.write { db in try Self.delete(db, id, at: at) }
+    }
+
+    /// Writes the agent sessions worked out from this Mac's activity, like any edit, and marks the ones it saves as
+    /// recorded here, in the same transaction.
+    public func recordAgentTime(save: [TimeEntry], delete: [TimeEntry], at: Date = .now) throws {
         try db.write { db in
-            guard var entry = try TimeEntry.fetchOne(db, key: id), entry.deletedAt == nil else { return }
-            entry.deletedAt = at
-            try entry.update(db)
-            if entry.version == 0 {
-                // Never reached the server: forget it and whatever was queued for it.
-                try OutboxOp.filter(Column("entryId") == id).deleteAll(db)
-                try entry.delete(db)
-            } else {
-                try Self.enqueue(db, entry, kind: .delete, at: at)
+            for entry in save {
+                try Self.save(db, entry, at: at)
+                try db.execute(sql: "INSERT OR IGNORE INTO agentEntry (entryId) VALUES (?)", arguments: [entry.id])
             }
+            for entry in delete { try Self.delete(db, entry.id, at: at) }
+        }
+    }
+
+    static func save(_ db: Database, _ entry: TimeEntry, at: Date) throws {
+        if try TimeEntry.exists(db, key: entry.id) {
+            try edit(db, entry, at: at)
+        } else {
+            var entry = entry
+            entry.version = 0
+            entry.updatedAt = at
+            try entry.insert(db)
+            try enqueue(db, entry, kind: .put, at: at)
+        }
+    }
+
+    static func delete(_ db: Database, _ id: UUID, at: Date) throws {
+        guard var entry = try TimeEntry.fetchOne(db, key: id), entry.deletedAt == nil else { return }
+        entry.deletedAt = at
+        try entry.update(db)
+        if entry.version == 0 {
+            // Never reached the server: forget it and whatever was queued for it.
+            try OutboxOp.filter(Column("entryId") == id).deleteAll(db)
+            try entry.delete(db)
+        } else {
+            try enqueue(db, entry, kind: .delete, at: at)
         }
     }
 

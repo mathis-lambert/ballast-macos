@@ -385,10 +385,7 @@ final class AppModel {
     /// any edit: through the store, then synced.
     func recordAgentTime(save: [TimeEntry], delete: [TimeEntry]) {
         guard isSignedIn, !save.isEmpty || !delete.isEmpty else { return }
-        perform {
-            for entry in save { try store.save(entry) }
-            for entry in delete { try store.delete(entry.id) }
-        }
+        perform { try store.recordAgentTime(save: save, delete: delete) }
     }
 
     /// Runs a local edit, then reloads and syncs. False when it failed (the HUD says so).

@@ -391,22 +391,26 @@ final class ActivityCenter {
         save()
         let today = model.workingDay.interval(containing: .now)
         let window = DateInterval(start: today.start.addingTimeInterval(-86_400), end: .now)
+        // Overlap on both sides: a session that started before the window (an agent working overnight) still
+        // covers its time in it.
         guard let events = try? store.events(in: window, kinds: [.agent, .prompt]),
-            let yours = try? model.store.entries(in: window),
-            let existing = try? model.store.entries(in: window, kind: .agent)
+            let yours = try? model.store.entries(overlapping: window),
+            let existing = try? model.store.entries(overlapping: window, kind: .agent),
+            let recordedHere = try? model.store.agentEntriesRecordedHere()
         else { return }
         let catalog = model.catalog
         let attribution = attribution
+        let yourTime = yours.map { DateInterval(start: $0.startedAt, end: max($0.startedAt, $0.endedAt ?? .now)) }
         let pieces = AgentTime.pieces(
-            events.filter { $0.source == .agentSessions }, in: window,
-            yours: yours.map { DateInterval(start: $0.startedAt, end: max($0.startedAt, $0.endedAt ?? .now)) },
+            events.filter { $0.source == .agentSessions }, in: window, yours: yourTime,
             settled: .now.addingTimeInterval(-5 * 60)
         ) { event in
             // The server refuses sessions on archived projects: their time stays on this Mac.
             attribution.target(for: event).flatMap(catalog.project(for:))
                 .flatMap { id in catalog.projects.contains { $0.id == id && !$0.archived } ? id : nil }
         }
-        let plan = AgentTime.reconcile(pieces, existing: existing)
+        let plan = AgentTime.reconcile(
+            pieces, existing: existing, recordedHere: recordedHere, yours: yourTime, window: window)
         model.recordAgentTime(save: plan.save, delete: plan.delete)
     }
 
