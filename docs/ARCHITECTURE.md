@@ -48,8 +48,9 @@ is unreachable it retries with a backoff up to a minute.
 
 A `409` or a refused write is resolved for that session only, by `SyncEngine.resolve`:
 
-- **Billed**: a session billed by an issued invoice is frozen on the server (integrity trigger). Its version always
-  stands; the Mac's edit is kept in "Replaced versions" with the reason.
+- **Held**: a session held by a statement handed off is frozen on the server (integrity trigger). Its version always
+  stands; the Mac's edit is kept in "Replaced versions" with the reason. The Mac shows every session a statement
+  holds (draft included) as read-only.
 - **Latest edit wins**: otherwise the Mac's `editedAt` is compared with the server's `updatedAt`. If the Mac's edit is
   later, it is sent again on top of the server's version and the server's version is kept for restore. If not, the
   queued edits of that session are dropped and the Mac's version is kept for restore.
@@ -76,6 +77,7 @@ off until the user turns it on (Settings › Activity), asks for its permissions
 | Commits | the user's commits (`user.email`) in the work folders' git repositories (the folder itself, or repositories up to two levels inside it, tools' folders skipped); git runs only when the refs moved | none |
 | Calendar | times and titles of the last 7 days' timed events, read when the calendar changes and when a meeting ends | Calendars |
 | Time away | seconds since the last input event, screen lock, sleep | none |
+| Agent sessions | Claude Code's (`~/.claude/projects`, subagents included) and Codex's (`~/.codex/sessions`) local session logs, for sessions whose working directory is in a work folder: when the agent worked (`agent` events, one per stretch, with the first request cut to 100 characters, the number of steps and the names of files it wrote) and when you made a request or gave an approval (`prompt` events, two minutes before to one after). Never code, diffs, tools' output or transcripts. Read from where the last read stopped (offsets kept in the user defaults), on FSEvents; a log never read is read back 7 days, nothing during a pause, nothing before a clear | none |
 
 Each source conforms to `ActivitySource` (an `AsyncStream` of `ActivityEvent`s) and is registered once in
 `SourceRegistry.standard`, with what Settings and the palette say about it. Sources are event-driven: they wake on
@@ -113,6 +115,12 @@ events"); clearing it also deletes the raw events and the pending suggestions.
 - **Untracked**: 45 minutes of work (configurable, or off) without a timer: "Working 45 min without a timer". Its
   Start uses the project with the most evidence, else opens the session form on a timer running since then.
 - **Idle** while a timer runs (time away ≥ 10 minutes, configurable): keep, remove the time away, or stop then.
+- **Agents**: an agent working alone (`agent`) proposes nothing; your requests and approvals in its sessions
+  (`prompt`) count like any other work. A stretch is the agent's steps less than 5 minutes apart, from the request
+  that set it going; the next request ends it. The panel shows today's time per agent under the totals ("Claude
+  Code · 2h 10 alone"): stretches merged across sessions running side by side (`AgentTime`, so the same minute
+  never counts twice), minus your windows. Stretches overlapping a stopped session reach its description's timeline.
+- Activity read late (more than 10 minutes old when it arrives: a log, a history) proposes nothing.
 - **Long timer** (off by default): across the working-day boundary, or longer than four hours and twice the median.
 - "Not now" holds a family back for two hours; a stopped timer holds its project's family for thirty minutes.
 
@@ -158,3 +166,17 @@ kinds and statuses are kept as strings, a bad field drops to `nil`):
 - `POST /api/v1/time/describe` → `{ title, continues?: { entryId, title }, sources: [{ provider, kind, title, url? }] }`.
   A 503 means the server has no model configured: `ServerSummarizer` reports `serverNotConfigured` for an hour,
   Settings says so, and the on-device model writes instead when it can.
+
+## Agent sessions and statements
+
+Agent sessions are sessions of `kind: "agent"`. `ActivityCenter.recordAgentTime` runs every five minutes over today's
+and yesterday's working days: `AgentTime.pieces` merges what the agents did per project (time counted once across
+parallel sessions and agents), takes out your prompts and your own recorded sessions, and keeps pieces that ended a
+stretch's gap ago; `AgentTime.reconcile` turns them into edits of the agent sessions already recorded (grown, merged,
+new), never touching one a statement holds or one no piece overlaps. Titles are the agents' names only. Your totals,
+Continue and the activity rules read only your own work (`LocalStore.entries(in:kind:)` defaults to `.work`).
+
+Statements are read-only here: each sync stores `GET /statements` and `GET /time/unbilled`, and `BillingTodo.list`
+turns them into what the panel shows (a draft to review, a finished month with unbilled time) and the once-per-month
+notification. Both open the web app, where statements are prepared and handed off.
+

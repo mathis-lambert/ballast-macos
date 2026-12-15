@@ -32,9 +32,9 @@ Never capture the screen.
     (condensation), `WorkThread` (linking sessions), `Summarizers` (choice and fallback) and `SummaryPrompt`. It
     knows no source.
   - One target per source (`AppFocusSource`, `WindowTitleSource`, `BrowserSource` with one line per browser,
-    `WorkFolderSource`, `GitSource`, `CalendarSource`, `IdleSource`), sharing `SourceSupport` (alarms, the
-    focused window, `.git` reading off the main actor; sources wake on events, not polling). A new source is a
-    new target and one line in `Ballast/Activity/ActivitySources.swift`.
+    `WorkFolderSource`, `GitSource`, `CalendarSource`, `IdleSource`, `AgentSessionSource`), sharing
+    `SourceSupport` (alarms, the focused window, `.git` reading off the main actor; sources wake on events, not
+    polling). A new source is a new target and one line in `Ballast/Activity/ActivitySources.swift`.
   - `ActivityStore` (raw events, suggestions, observed log: it owns those tables, with its own migrations on
     `LocalStore`'s database), `Permissions` (status, request, which apply, System Settings pane per permission),
     `Summarization` (`OnDeviceSummarizer` with Foundation Models, `ServerSummarizer`).

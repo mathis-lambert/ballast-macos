@@ -26,7 +26,7 @@ app: the daily actions, done faster than anywhere else.
   Edits from other devices arrive through the change feed. Conflicts are settled per session (see
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) and a replaced version can be restored in one click.
 - **Activity that proposes timers and descriptions**, opt-in per source (app in front, window titles, browser tabs,
-  work folders, commits, calendar, time away), with folders and rules linked to a whole client or to one project:
+  work folders, commits, calendar, time away, Claude Code and Codex sessions), with folders and rules linked to a whole client or to one project:
   "Activity in Hybird since 14:05 — Start from 14:05", "Working 45 min without a timer", idle time while the timer runs, calendar events and commits with no session. When a timer
   stops, a description is proposed from what happened, continuing earlier sessions' wording, written on the Mac by
   Apple Intelligence or by your Ballast server (from a condensed summary, 4000 characters at most). Raw activity
