@@ -65,6 +65,11 @@ public struct ActivityEvent: Codable, Sendable, Hashable, Identifiable {
         case meeting
         /// No input, the screen locked or the Mac asleep; sent when the user is back.
         case away
+        /// A coding agent (Claude Code, Codex) working on its own, from a request to its last step before a pause.
+        /// The title condenses what was asked and done (never code, diffs or transcripts).
+        case agent
+        /// You in an agent's session: a request or an approval, with a short window around it.
+        case prompt
     }
 
     public var id: UUID

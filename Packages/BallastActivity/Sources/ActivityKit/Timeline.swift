@@ -9,6 +9,8 @@ public struct TimelineItem: Sendable, Hashable {
         case edit
         case commit
         case meeting
+        /// A coding agent working on its own (Claude Code, Codex), with what it was asked and did.
+        case agent
         /// From a service connected to the server (GitHub, Linear, Slack…), with its provider.
         case connector(String)
     }
@@ -43,7 +45,11 @@ public struct TimelineItem: Sendable, Hashable {
         case .edit: kind = .edit
         case .commit: kind = .commit
         case .meeting: kind = .meeting
-        case .away: return nil
+        case .agent:
+            // A subagent's stretch with nothing to say adds no line; its time still counts elsewhere.
+            guard event.title?.isEmpty == false else { return nil }
+            kind = .agent
+        case .away, .prompt: return nil
         }
         let subject = event.appName ?? event.hints.repository ?? event.hints.folder ?? event.source.rawValue
         var detail = event.title ?? ""
@@ -130,6 +136,7 @@ public enum Timeline {
                 case .edit: "files changed in \(item.subject)"
                 case .commit: "commit in \(item.subject)"
                 case .meeting: "meeting"
+                case .agent: "\(item.subject) agent working"
                 case .connector(let provider): provider
                 }
             let shown = details.prefix(3).map { String($0.prefix(120)) }.joined(separator: " · ")

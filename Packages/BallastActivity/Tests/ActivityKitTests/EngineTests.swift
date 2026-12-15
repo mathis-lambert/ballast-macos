@@ -15,7 +15,7 @@ let catalog = ProjectCatalog(
         Project(id: ellie, clientId: hybirdClient, name: "Ellie"),
         Project(id: pipeline, clientId: hybirdClient, name: "Data pipeline"),
     ],
-    clients: [Client(id: hybirdClient, legalName: "Hybird Energy", displayName: "Hybird")], recent: [])
+    clients: [Client(id: hybirdClient, name: "Hybird Energy")], recent: [])
 
 func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
 

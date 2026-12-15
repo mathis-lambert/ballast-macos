@@ -3,7 +3,7 @@ import PackageDescription
 
 let sources = [
     "AppFocusSource", "WindowTitleSource", "BrowserSource", "WorkFolderSource", "GitSource", "CalendarSource",
-    "IdleSource",
+    "IdleSource", "AgentSessionSource",
 ]
 let core = Target.Dependency.product(name: "BallastCore", package: "BallastCore")
 
@@ -31,6 +31,7 @@ let package = Package(
         .testTarget(name: "ActivityKitTests", dependencies: ["ActivityKit", core]),
         .testTarget(name: "ActivityStoreTests", dependencies: ["ActivityStore"]),
         .testTarget(name: "SourceSupportTests", dependencies: ["SourceSupport"]),
+        .testTarget(name: "AgentSessionSourceTests", dependencies: ["AgentSessionSource", "ActivityKit"]),
     ]
         // Every source may check its permissions (never prompting: Settings asks).
         + sources.map { .target(name: $0, dependencies: ["ActivityKit", "SourceSupport", "Permissions"]) }

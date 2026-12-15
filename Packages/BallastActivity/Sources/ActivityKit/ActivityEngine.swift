@@ -136,14 +136,17 @@ public struct ActivityEngine: Sendable {
             }
             if event.duration >= configuration.spanGap { endSpan() }
             return proposals
-        case .meeting:
+        case .meeting, .agent:
+            // An agent working alone is not you at work: it never proposes a timer.
             return []
-        case .focus, .edit, .commit:
+        case .focus, .edit, .commit, .prompt:
             guard context.running == nil else {
                 // Tracked time is no span: a new one begins after the timer stops.
                 endSpan()
                 return []
             }
+            // Read after the fact (a log or a history read late): past work, not work going on.
+            guard now.timeIntervalSince(event.end) <= configuration.spanGap else { return [] }
             record(event, attribution: context.attribution)
             return evaluate(context: context, now: now)
         }
