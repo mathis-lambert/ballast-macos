@@ -13,6 +13,11 @@ final class FakeServer: Transport, @unchecked Sendable {
     var frozen: Set<UUID> = []
     var seq: Int64 = 0
     var reachable = true
+    /// The workspace's plan ended: every write is refused with 402.
+    var planEnded = false
+    /// `GET /account`; nil answers 404 (an older server).
+    var account: AccountInfo?
+    var unbilled: [Unbilled] = []
     var clock: () -> Date = { .now }
     var requests: [String] = []
 
@@ -42,7 +47,15 @@ final class FakeServer: Transport, @unchecked Sendable {
         }
         if path == "clients" { return ok(clients) }
         if path == "statements" { return ok(statements) }
-        if path == "time/unbilled" { return ok([Unbilled]()) }
+        if path == "time/unbilled" { return ok(unbilled) }
+        if path == "account" { return account.map { ok($0) } ?? status(404) }
+        if path == "projects" { return ok(projects) }
+        if planEnded && method != "GET" {
+            let body =
+                ["type": "about:blank", "title": "Your plan ended.", "status": 402, "code": "plan_required"]
+                as [String: Any]
+            return (try! JSONSerialization.data(withJSONObject: body), response(402))
+        }
         guard path.hasPrefix("time/entries/"), let id = UUID(uuidString: String(path.dropFirst("time/entries/".count)))
         else {
             return status(404)
@@ -146,12 +159,15 @@ final class MemoryTokens: TokenStore, @unchecked Sendable {
     func save(_ tokens: OAuth.Tokens?) { self.tokens = tokens }
 }
 
-func makeEngine(_ server: FakeServer, store: LocalStore) -> SyncEngine {
+func makeEngine(
+    _ server: FakeServer, store: LocalStore, clock: @escaping @Sendable () -> Date = { .now }
+) -> SyncEngine {
     let metadata = OAuth.Metadata(
         issuer: "http://fake", authorizationEndpoint: "http://fake/oauth/authorize",
         tokenEndpoint: "http://fake/oauth/token", registrationEndpoint: "http://fake/oauth/register",
         revocationEndpoint: nil)
     let account = OAuth.Account(issuer: URL(string: "http://fake")!, clientId: "ballast_client_x", metadata: metadata)
     let auth = AuthSession(account: account, store: MemoryTokens(), transport: server)
-    return SyncEngine(store: store, api: BallastAPI(base: URL(string: "http://fake")!, auth: auth, transport: server))
+    return SyncEngine(
+        store: store, api: BallastAPI(base: URL(string: "http://fake")!, auth: auth, transport: server), clock: clock)
 }

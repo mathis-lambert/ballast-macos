@@ -563,12 +563,17 @@ public final class LocalStore: Sendable {
         try db.read { try Unbilled.order(Column("clientName")).fetchAll($0) }
     }
 
-    /// Forgets everything that came from a server (on sign-out or a different server).
-    public func reset() throws {
+    /// Forgets what came from a server, to read it again from the start: on another server or account, or when the
+    /// server's data doesn't match the mirror (a new database). Writes not sent yet are never lost: the outbox stays,
+    /// with the sessions it holds, and replaced versions stay too.
+    public func resetMirror() throws {
         try db.write { db in
-            for table in ["entry", "project", "client", "statement", "unbilled", "outbox", "overwritten", "meta"] {
+            try db.execute(sql: "DELETE FROM entry WHERE id NOT IN (SELECT entryId FROM outbox)")
+            for table in ["project", "client", "statement", "unbilled"] {
                 try db.execute(sql: "DELETE FROM \(table)")
             }
+            try db.execute(sql: "DELETE FROM agentEntry WHERE entryId NOT IN (SELECT id FROM entry)")
+            for key in ["cursor", "lastSync", "identity", "accountInfo"] { try Self.setMeta(db, key, String?.none) }
         }
     }
 }

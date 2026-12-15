@@ -538,8 +538,8 @@ final class AppModel {
             let tokens = try await OAuth.complete(pending, callback: url, transport: transport)
             let account = pending.account
             if store.meta("issuer", as: URL.self) != account.issuer {
-                // Another server: what is mirrored belongs to the previous one.
-                try store.reset()
+                // Another server: what is mirrored belongs to the previous one. Edits not sent yet stay queued.
+                try store.resetMirror()
                 try store.setMeta("issuer", account.issuer)
             }
             tokenStore(for: account.issuer).save(tokens)

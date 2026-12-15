@@ -100,6 +100,26 @@ public struct TimeEntry: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+extension TimeEntry {
+    // A session without `kind` (an older server, or a mirror from before agent sessions) is your own work.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(UUID.self, forKey: .id),
+            projectId: try c.decode(UUID.self, forKey: .projectId),
+            kind: (try? c.decodeIfPresent(EntryKind.self, forKey: .kind)) ?? .work,
+            title: try c.decodeIfPresent(String.self, forKey: .title) ?? "",
+            startedAt: try c.decode(Date.self, forKey: .startedAt),
+            endedAt: try c.decodeIfPresent(Date.self, forKey: .endedAt),
+            billable: try c.decodeIfPresent(Bool.self, forKey: .billable) ?? true,
+            statementId: try c.decodeIfPresent(UUID.self, forKey: .statementId),
+            version: try c.decode(Int.self, forKey: .version),
+            seq: try c.decode(Int64.self, forKey: .seq),
+            deletedAt: try c.decodeIfPresent(Date.self, forKey: .deletedAt),
+            updatedAt: try c.decode(Date.self, forKey: .updatedAt))
+    }
+}
+
 /// The body of `PUT /time/entries/{id}`. Sessions hold no price: the billing tool prices the statement's lines.
 public struct EntryInput: Codable, Sendable, Hashable {
     public var projectId: UUID
@@ -204,6 +224,57 @@ public struct StatementRequest: Codable, Sendable, Hashable {
         self.to = to
         self.describe = describe
     }
+}
+
+/// The signed-in account and what its workspace's plan allows (`GET /account`). A workspace whose plan ended is
+/// read-only: every write is refused with 402 until access is back.
+public struct AccountInfo: Codable, Sendable, Hashable {
+    public struct Access: Codable, Sendable, Hashable {
+        /// "offered", "trial", "paid", "grace", "read_only"; another kind is kept as it came.
+        public var kind: String
+        public var writable: Bool
+        /// When a trial, a grace period or a paid period ends; nil when it doesn't.
+        public var endsAt: Date?
+        public var endingSoon: Bool
+
+        public init(kind: String, writable: Bool, endsAt: Date? = nil, endingSoon: Bool = false) {
+            self.kind = kind
+            self.writable = writable
+            self.endsAt = endsAt
+            self.endingSoon = endingSoon
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            kind = (try? c.decode(String.self, forKey: .kind)) ?? ""
+            writable = (try? c.decode(Bool.self, forKey: .writable)) ?? true
+            endsAt = try? c.decodeIfPresent(Date.self, forKey: .endsAt)
+            endingSoon = (try? c.decode(Bool.self, forKey: .endingSoon)) ?? false
+        }
+    }
+
+    public var email: String
+    public var name: String
+    public var workspace: String
+    public var access: Access
+
+    public init(email: String, name: String = "", workspace: String, access: Access) {
+        self.email = email
+        self.name = name
+        self.workspace = workspace
+        self.access = access
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        email = try c.decode(String.self, forKey: .email)
+        name = (try? c.decode(String.self, forKey: .name)) ?? ""
+        workspace = (try? c.decode(String.self, forKey: .workspace)) ?? ""
+        access = (try? c.decode(Access.self, forKey: .access)) ?? Access(kind: "", writable: true)
+    }
+
+    /// Who and where: a change means another account or workspace, whose data the mirror doesn't hold.
+    public var identity: String { "\(email.lowercased())|\(workspace)" }
 }
 
 /// One page of `GET /time/changes`.

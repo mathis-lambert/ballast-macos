@@ -29,6 +29,8 @@ public enum APIError: Error, Equatable, Sendable {
     case signedOut
     /// 409: a newer version exists, or an integrity rule (a billed session) refused the write.
     case conflict(String)
+    /// 402: the workspace is read-only (its plan ended). Writes wait until access is back; nothing is dropped.
+    case planRequired(String)
     /// The server refused the request for good (400, 403, 404, 415, 422).
     case rejected(status: Int, message: String)
     /// 5xx or 429: the server answered but could not do it now.
@@ -51,6 +53,22 @@ public actor BallastAPI {
     // MARK: Endpoints
 
     public func clients() async throws -> [Client] { try await get("clients") }
+
+    /// The account and its access, or nil from a server that doesn't publish it (404).
+    public func account() async throws -> AccountInfo? {
+        do {
+            return try await get("account")
+        } catch APIError.rejected(status: 404, _) {
+            return nil
+        }
+    }
+
+    /// The ids of every project, archived ones included: the server never deletes one.
+    public func projectIds() async throws -> Set<UUID> {
+        struct Row: Decodable { var id: UUID }
+        let rows: [Row] = try await get("projects", query: ["includeArchived": "true"])
+        return Set(rows.map(\.id))
+    }
 
     /// Every statement, the latest period first.
     public func statements() async throws -> [Statement] { try await get("statements") }
@@ -141,6 +159,7 @@ public actor BallastAPI {
         switch response.statusCode {
         case 200..<300: return data
         case 401: throw APIError.signedOut
+        case 402: throw APIError.planRequired(problemTitle(data))
         case 409: throw APIError.conflict(problemTitle(data))
         case 429, 500...: throw APIError.unavailable(status: response.statusCode)
         default: throw APIError.rejected(status: response.statusCode, message: problemTitle(data))
