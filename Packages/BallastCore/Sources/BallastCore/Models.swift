@@ -255,13 +255,17 @@ public struct AccountInfo: Codable, Sendable, Hashable {
 
     public var email: String
     public var name: String
+    /// The workspace's display name (it can be renamed).
     public var workspace: String
+    /// The workspace's stable id; empty from a server that doesn't send it.
+    public var workspaceId: String
     public var access: Access
 
-    public init(email: String, name: String = "", workspace: String, access: Access) {
+    public init(email: String, name: String = "", workspace: String, workspaceId: String = "", access: Access) {
         self.email = email
         self.name = name
         self.workspace = workspace
+        self.workspaceId = workspaceId
         self.access = access
     }
 
@@ -270,11 +274,13 @@ public struct AccountInfo: Codable, Sendable, Hashable {
         email = try c.decode(String.self, forKey: .email)
         name = (try? c.decode(String.self, forKey: .name)) ?? ""
         workspace = (try? c.decode(String.self, forKey: .workspace)) ?? ""
+        workspaceId = (try? c.decode(String.self, forKey: .workspaceId)) ?? ""
         access = (try? c.decode(Access.self, forKey: .access)) ?? Access(kind: "", writable: true)
     }
 
     /// Who and where: a change means another account or workspace, whose data the mirror doesn't hold.
-    public var identity: String { "\(email.lowercased())|\(workspace)" }
+    /// The id when the server sends it, so renaming the workspace changes nothing.
+    public var identity: String { "\(email.lowercased())|\(workspaceId.isEmpty ? workspace : workspaceId)" }
 }
 
 /// One page of `GET /time/changes`.
