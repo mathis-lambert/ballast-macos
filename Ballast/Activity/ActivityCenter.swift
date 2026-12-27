@@ -448,7 +448,8 @@ final class ActivityCenter {
                             "\(duration) no statement holds yet. Prepare it and hand it to your billing tool."
                     ))
         }
-        defaults.set(Array(announced).sorted().suffix(50), forKey: "announcedMonths")
+        // An Array, not the slice `suffix` returns: UserDefaults raises on anything but a property list.
+        defaults.set(Array(announced.sorted().suffix(50)), forKey: "announcedMonths")
     }
 
     /// Forgets the raw events, the observed log and every suggestion not accepted; sources that read logs
