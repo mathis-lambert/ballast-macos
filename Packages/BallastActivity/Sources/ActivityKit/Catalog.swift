@@ -18,10 +18,11 @@ public struct ProjectCatalog: Sendable {
 
     public func client(ofProject id: UUID) -> UUID? { clientOf[id] }
 
-    /// The project a target starts: its own, or the client's usual one (`QuickEntry.project(ofClient:)`).
+    /// The project a target starts: its own, or the client's usual one (`QuickEntry.project(ofClient:)`). Never an
+    /// archived one: the server refuses its sessions.
     public func project(for target: Target) -> UUID? {
         switch target {
-        case .project(let id): id
+        case .project(let id): projects.contains { $0.id == id && !$0.archived } ? id : nil
         case .client(let id): QuickEntry.project(ofClient: id, projects: projects, recent: recent)
         }
     }

@@ -8,7 +8,8 @@ extension SourceID {
 }
 
 /// The title of the window in front, and the document it shows when the app says (Xcode, Pages, TextEdit…),
-/// through the Accessibility API. Event-driven: the focused window is followed and read once things settle.
+/// through the Accessibility API. Never a browser's: `BrowserSource` reads those, and knows the site.
+/// Event-driven: the focused window is followed and read once things settle.
 @MainActor
 public final class WindowTitleSource: ActivitySource {
     public static let id = SourceID.windowTitle
@@ -22,12 +23,13 @@ public final class WindowTitleSource: ActivitySource {
     }
 
     private let context: SourceContext
-    private var recorder = FocusRecorder<Window>()
-    private var emit: (Window, DateInterval) -> Void = { _, _ in }
+    private var stretches: FocusStretches<Window>?
+    private var continuation: AsyncStream<ActivityEvent>.Continuation?
+    /// The last event on its way to the stream.
+    private var sending: Task<Void, Never>?
     private var frontmost: FrontmostApp?
     private var presence: Presence?
     private var focused: FocusedWindow?
-    private var cut: Alarm?
 
     public init(context: SourceContext) {
         self.context = context
@@ -36,9 +38,12 @@ public final class WindowTitleSource: ActivitySource {
     public func start() -> AsyncStream<ActivityEvent> {
         AsyncStream { continuation in
             let folders = context.folders.innermostFirst
-            emit = { window, interval in
-                // The repository behind a document is read off the main actor.
-                Task {
+            self.continuation = continuation
+            let stretches = FocusStretches<Window> { [weak self] window, interval in
+                // The repository behind a document is read off the main actor; events stay in order.
+                let previous = self?.sending
+                self?.sending = Task {
+                    await previous?.value
                     let folder = window.document.flatMap(folders.place(of:))?.folder
                     var hints = Hints()
                     if let document = window.document {
@@ -52,48 +57,42 @@ public final class WindowTitleSource: ActivitySource {
                             hints: hints))
                 }
             }
-            cut = Alarm { [weak self] in
-                guard let self else { return }
-                record(recorder.tick(at: .now, lastInput: Input.lastInput()))
-            }
+            self.stretches = stretches
             let focused = FocusedWindow { [weak self] app, window in self?.read(app, window) }
             self.focused = focused
             frontmost = FrontmostApp { [context] app in
                 let followed = app.flatMap { app in
-                    !app.isBallast && !context.exclusions.excludes(app: app.bundleIdentifier) ? app : nil
+                    !app.isBallast && !context.exclusions.excludes(app: app.bundleIdentifier)
+                        && !WebBrowsers.contain(app.bundleIdentifier ?? "") ? app : nil
                 }
                 focused.follow(followed)
             }
-            presence = Presence(away: { [weak self] _ in self?.show(nil) }, back: { focused.refresh() })
-            // Holds the source until it has let go of its observers.
-            continuation.onTermination = { _ in Task { @MainActor in self.stop() } }
+            presence = Presence(away: { _ in stretches.show(nil) }, back: { focused.refresh() })
         }
     }
 
     private func read(_ app: NSRunningApplication?, _ window: AXUIElement?) {
-        guard let app, let window, let bundleID = app.bundleIdentifier else { return show(nil) }
+        guard let app, let window, let bundleID = app.bundleIdentifier else { return stretches?.show(nil) ?? () }
         let title: String = FocusedWindow.attribute(window, kAXTitleAttribute) ?? ""
-        let document: String? = FocusedWindow.attribute(window, kAXDocumentAttribute).flatMap { URL(string: $0)?.path }
-        guard !title.isEmpty || document != nil else { return show(nil) }
-        show(
+        let document: String? = FocusedWindow.attribute(window, kAXDocumentAttribute).flatMap {
+            URL(string: $0).flatMap { $0.isFileURL ? $0.path : nil }
+        }
+        guard !title.isEmpty || document != nil else { return stretches?.show(nil) ?? () }
+        stretches?.show(
             Window(
                 bundleID: bundleID, appName: app.localizedName ?? bundleID, title: String(title.prefix(300)),
                 document: document))
     }
 
-    private func show(_ window: Window?) { record(recorder.show(window, at: .now, lastInput: Input.lastInput())) }
-
-    /// Emits the stretch that ended and sets the alarm for the next cut.
-    private func record(_ ended: (Window, DateInterval)?) {
-        if let (window, interval) = ended { emit(window, interval) }
-        if let next = recorder.nextCut { cut?.set(at: next, tolerance: 30) } else { cut?.cancel() }
-    }
-
-    private func stop() {
-        show(nil)
+    public func stop() {
         frontmost = nil
         presence = nil
         focused = nil
-        cut = nil
+        stretches?.show(nil)
+        stretches = nil
+        Task { [sending, continuation] in
+            await sending?.value
+            continuation?.finish()
+        }
     }
 }

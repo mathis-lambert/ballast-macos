@@ -16,7 +16,7 @@ struct AgentLogScanner: Sendable {
     var codexRoot: URL
     /// How far back a log never read before is read.
     var lookback: TimeInterval = ActivityEngine.lookback
-    var gap: TimeInterval = 5 * 60
+    var gap = AgentTime.stretchGap
 
     static let standard = AgentLogScanner(
         claudeRoot: FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/projects"),

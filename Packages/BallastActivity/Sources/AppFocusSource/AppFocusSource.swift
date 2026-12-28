@@ -19,11 +19,10 @@ public final class AppFocusSource: ActivitySource {
     }
 
     private let exclusions: Exclusions
-    private var recorder = FocusRecorder<App>()
-    private var emit: (App, DateInterval) -> Void = { _, _ in }
+    private var stretches: FocusStretches<App>?
+    private var continuation: AsyncStream<ActivityEvent>.Continuation?
     private var frontmost: FrontmostApp?
     private var presence: Presence?
-    private var cut: Alarm?
 
     public init(context: SourceContext) {
         exclusions = context.exclusions
@@ -31,38 +30,21 @@ public final class AppFocusSource: ActivitySource {
 
     public func start() -> AsyncStream<ActivityEvent> {
         AsyncStream { continuation in
-            emit = { app, interval in
+            self.continuation = continuation
+            let stretches = FocusStretches<App> { app, interval in
                 continuation.yield(
                     ActivityEvent(
                         source: Self.id, kind: .focus, start: interval.start, end: interval.end, app: app.bundleID,
                         appName: app.name))
             }
-            cut = Alarm { [weak self] in
-                guard let self else { return }
-                record(recorder.tick(at: .now, lastInput: Input.lastInput()))
-            }
-            frontmost = FrontmostApp { [weak self] running in
-                guard let self else { return }
-                record(recorder.show(app(running), at: .now, lastInput: Input.lastInput()))
-            }
+            self.stretches = stretches
+            frontmost = FrontmostApp { [weak self] in stretches.show(self?.app($0)) }
             presence = Presence(
-                away: { [weak self] _ in
-                    guard let self else { return }
-                    record(recorder.show(nil, at: .now, lastInput: Input.lastInput()))
-                },
+                away: { _ in stretches.show(nil) },
                 back: { [weak self] in
-                    guard let self else { return }
-                    record(recorder.show(app(NSWorkspace.shared.frontmostApplication), at: .now, lastInput: .now))
+                    stretches.show(self?.app(NSWorkspace.shared.frontmostApplication), lastInput: .now)
                 })
-            // Holds the source until it has let go of its observers.
-            continuation.onTermination = { _ in Task { @MainActor in self.stop() } }
         }
-    }
-
-    /// Emits the stretch that ended and sets the alarm for the next cut.
-    private func record(_ ended: (App, DateInterval)?) {
-        if let (app, interval) = ended { emit(app, interval) }
-        if let next = recorder.nextCut { cut?.set(at: next, tolerance: 30) } else { cut?.cancel() }
     }
 
     private func app(_ running: NSRunningApplication?) -> App? {
@@ -72,9 +54,11 @@ public final class AppFocusSource: ActivitySource {
         return App(bundleID: bundleID, name: running.localizedName ?? bundleID)
     }
 
-    private func stop() {
+    public func stop() {
         frontmost = nil
         presence = nil
-        cut = nil
+        stretches?.show(nil)
+        stretches = nil
+        continuation?.finish()
     }
 }

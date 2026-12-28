@@ -33,8 +33,7 @@ struct SessionReading: Sendable, Equatable {
 /// reading stopped, the session's working directory and first request, and the stretch still growing.
 struct AgentSession: Codable, Sendable, Equatable {
     struct Rules: Sendable {
-        /// Steps further apart are two stretches: the agent stopped (or waited on something long).
-        var gap: TimeInterval = 5 * 60
+        var gap = AgentTime.stretchGap
         /// Nothing before this is counted (the first read's look back, or when the user last cleared).
         var notBefore: Date = .distantPast
         /// When tracking was paused: nothing then is counted.
@@ -60,7 +59,6 @@ struct AgentSession: Codable, Sendable, Equatable {
     var turnStart: Date?
     /// The agent asked for an approval: its next step is when you gave it.
     var awaitsApproval = false
-    var lastActivity: Date?
 
     init(tool: AgentTool, key: String, isSidechain: Bool = false) {
         self.tool = tool
@@ -81,7 +79,6 @@ struct AgentSession: Codable, Sendable, Equatable {
             turnStart = nil
             return
         }
-        lastActivity = max(lastActivity ?? at, at)
         if line.startsTurn {
             // The agent was waiting: what it did before is over.
             close(into: &reading)

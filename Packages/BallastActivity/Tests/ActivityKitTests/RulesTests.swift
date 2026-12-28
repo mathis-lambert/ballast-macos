@@ -233,3 +233,24 @@ import Testing
         #expect(!Review.isUnusuallyLong(running, history: [], day: paris, now: ISO8601.parse("2026-12-10T18:00:00Z")!))
     }
 }
+
+@Suite struct SiteTests {
+    @Test func aPastedAddressExcludesItsSite() {
+        for text in ["https://www.mybank.com/login?x=1", " MyBank.com ", "mybank.com:443", "*.mybank.com"] {
+            #expect(Exclusions.site(from: text) == "mybank.com")
+        }
+        #expect(Exclusions.site(from: "bank") == "bank")
+        #expect(Exclusions.site(from: "https://") == nil)
+        #expect(Exclusions.site(from: "my bank") == nil)
+        // One saved before is read the same way.
+        let saved = Exclusions(apps: [], domains: ["https://mybank.com/login"])
+        #expect(saved.excludes(host: "www.mybank.com") && !saved.excludes(host: "notmybank.com"))
+    }
+
+    @Test func anArchivedProjectIsNeverStarted() {
+        let archived = Project(id: UUID(), clientId: hybirdClient, name: "Old", archivedAt: t0)
+        let catalog = ProjectCatalog(projects: catalog.projects + [archived], clients: catalog.clients, recent: [])
+        #expect(catalog.project(for: .project(archived.id)) == nil)
+        #expect(catalog.project(for: .project(ellie)) == ellie)
+    }
+}

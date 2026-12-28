@@ -1,5 +1,4 @@
 import ActivityKit
-import CoreServices
 import Foundation
 import SourceSupport
 
@@ -16,7 +15,7 @@ public final class WorkFolderSource: ActivitySource {
     public static let permissions: [Permission] = []
 
     private let folders: [WorkFolder]
-    private var stream: FSEventStreamRef?
+    private var watch: FolderWatch?
     private var continuation: AsyncStream<ActivityEvent>.Continuation?
     /// Changes waiting for their folder's minute to pass, and when each folder last reported.
     private var pending: [String: [String]] = [:]
@@ -32,40 +31,8 @@ public final class WorkFolderSource: ActivitySource {
     public func start() -> AsyncStream<ActivityEvent> {
         AsyncStream { continuation in
             self.continuation = continuation
-            watch()
-            continuation.onTermination = { _ in Task { @MainActor in self.stop() } }
+            watch = FolderWatch(folders.map(\.path), latency: 5, files: true) { [weak self] in self?.changed($0) }
         }
-    }
-
-    private func watch() {
-        guard !folders.isEmpty else { return }
-        var context = FSEventStreamContext(
-            version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil,
-            copyDescription: nil)
-        let flags = FSEventStreamCreateFlags(
-            kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagIgnoreSelf
-        )
-        guard
-            let stream = FSEventStreamCreate(
-                nil, Self.callback, &context, folders.map(\.path) as CFArray,
-                FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 5, flags)
-        else { return }
-        FSEventStreamSetDispatchQueue(stream, .main)
-        FSEventStreamStart(stream)
-        self.stream = stream
-    }
-
-    private static let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
-        guard let info else { return }
-        let source = Unmanaged<WorkFolderSource>.fromOpaque(info).takeUnretainedValue()
-        let paths = (unsafeBitCast(paths, to: NSArray.self) as? [String]) ?? []
-        let changes = (0..<count).compactMap { index -> String? in
-            let relevant =
-                kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRemoved
-                | kFSEventStreamEventFlagItemRenamed | kFSEventStreamEventFlagItemModified
-            return flags[index] & FSEventStreamEventFlags(relevant) != 0 && index < paths.count ? paths[index] : nil
-        }
-        MainActor.assumeIsolated { source.changed(changes) }
     }
 
     private func changed(_ paths: [String]) {
@@ -98,15 +65,11 @@ public final class WorkFolderSource: ActivitySource {
         }
     }
 
-    private func stop() {
+    public func stop() {
+        watch = nil
         for task in flush.values { task.cancel() }
         flush = [:]
-        if let stream {
-            FSEventStreamStop(stream)
-            FSEventStreamInvalidate(stream)
-            FSEventStreamRelease(stream)
-        }
-        stream = nil
+        continuation?.finish()
         continuation = nil
     }
 }

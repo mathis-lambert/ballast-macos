@@ -1,5 +1,4 @@
 import ActivityKit
-import CoreServices
 import Foundation
 import SourceSupport
 
@@ -26,7 +25,7 @@ public final class AgentSessionSource: ActivitySource {
     private var state: AgentLogState
     /// Logs of sessions outside the work folders, for as long as the folders stay the same.
     private var ignored: Set<String> = []
-    private var stream: FSEventStreamRef?
+    private var watch: FolderWatch?
     private var continuation: AsyncStream<ActivityEvent>.Continuation?
     private var reading: Task<Void, Never>?
     /// The logs changed again while they were being read.
@@ -42,9 +41,14 @@ public final class AgentSessionSource: ActivitySource {
     public func start() -> AsyncStream<ActivityEvent> {
         AsyncStream { continuation in
             self.continuation = continuation
-            watch()
+            // Batched every 15 seconds: agents write constantly.
+            let roots = [scanner.claudeRoot, scanner.codexRoot].map(\.path).filter {
+                FileManager.default.fileExists(atPath: $0)
+            }
+            if !context.folders.isEmpty {
+                watch = FolderWatch(roots, latency: 15, files: false) { [weak self] _ in self?.read() }
+            }
             read()
-            continuation.onTermination = { _ in Task { @MainActor in self.stop() } }
         }
     }
 
@@ -65,10 +69,12 @@ public final class AgentSessionSource: ActivitySource {
                 scanner.scan(state, ignored: ignored, context: context, source: .agentSessions, now: .now)
             }.value
             guard let self, !Task.isCancelled else { return }
+            await self.report(scan.events)
+            // Only once its events are handed over: stopped before that, the same lines are read again.
+            guard !Task.isCancelled else { return }
+            if scan.state != self.state { Self.saveState(scan.state) }
             self.state = scan.state
             self.ignored = scan.ignored
-            Self.saveState(scan.state)
-            await self.report(scan.events)
             self.reading = nil
             if self.readAgain {
                 self.readAgain = false
@@ -91,43 +97,11 @@ public final class AgentSessionSource: ActivitySource {
         }
     }
 
-    // MARK: Watching
-
-    /// FSEvents on the logs' folders (those that exist), batched every 15 seconds: agents write constantly.
-    private func watch() {
-        let roots = [scanner.claudeRoot, scanner.codexRoot].map(\.path).filter {
-            FileManager.default.fileExists(atPath: $0)
-        }
-        guard !roots.isEmpty, !context.folders.isEmpty else { return }
-        var streamContext = FSEventStreamContext(
-            version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil,
-            copyDescription: nil)
-        guard
-            let stream = FSEventStreamCreate(
-                nil, Self.callback, &streamContext, roots as CFArray,
-                FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 15,
-                FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes))
-        else { return }
-        FSEventStreamSetDispatchQueue(stream, .main)
-        FSEventStreamStart(stream)
-        self.stream = stream
-    }
-
-    private static let callback: FSEventStreamCallback = { _, info, _, _, _, _ in
-        guard let info else { return }
-        let source = Unmanaged<AgentSessionSource>.fromOpaque(info).takeUnretainedValue()
-        MainActor.assumeIsolated { source.read() }
-    }
-
-    private func stop() {
+    public func stop() {
+        watch = nil
         reading?.cancel()
         reading = nil
-        if let stream {
-            FSEventStreamStop(stream)
-            FSEventStreamInvalidate(stream)
-            FSEventStreamRelease(stream)
-        }
-        stream = nil
+        continuation?.finish()
         continuation = nil
     }
 

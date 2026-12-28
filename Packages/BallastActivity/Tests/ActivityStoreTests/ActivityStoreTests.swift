@@ -79,4 +79,20 @@ private let t0 = ISO8601.parse("2026-12-14T09:00:00Z")!
         try activity.purge(before: t0 + 3600)
         #expect(try activity.latestEvents(limit: 10).map(\.kind) == [.edit, .edit])
     }
+
+    @Test func reviewWithdrawsWhatItNoLongerFinds() throws {
+        let activity = try ActivityStore(try LocalStore())
+        let git = SourceID("git")
+        func work(_ key: String, _ source: SourceID, at start: Date = t0) -> Suggestion {
+            Suggestion(
+                kind: .uncovered, source: source, key: key, start: start, end: start + 3600, title: "Work")
+        }
+        let idle = Suggestion(kind: .idle, key: "idle", start: t0, end: t0 + 600, title: "Away")
+        let old = work("old", git, at: t0 - 8 * 86_400)
+        try activity.propose([work("git:a…b", git), work("cal", SourceID("calendar")), idle, old])
+        #expect(try activity.reviewed([work("git:a…c", git)], sources: [git], since: t0 - 86_400))
+        // The other source is off, the idle question isn't review's, and the old one is out of its window.
+        #expect(Set(try activity.pendingSuggestions().map(\.key)) == ["git:a…c", "cal", "idle", "old"])
+        #expect(try !activity.reviewed([work("git:a…c", git)], sources: [git], since: t0 - 86_400))
+    }
 }

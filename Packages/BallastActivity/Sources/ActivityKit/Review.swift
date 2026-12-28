@@ -54,9 +54,8 @@ public enum Review {
                 let last = session.commits.last!
                 let project: UUID? =
                     switch attribution.target(for: first) {
-                    case .project(let id): id
                     case .client(let id): catalog.project(named: first.title ?? "", client: id)
-                    case nil: nil
+                    case let target: target.flatMap(catalog.project(for:))
                     }
                 for gap in uncovered(session.interval, by: entries, now: now) {
                     found.append(
@@ -84,18 +83,8 @@ public enum Review {
     public static func uncovered(
         _ interval: DateInterval, by entries: [TimeEntry], minimum: TimeInterval = 15 * 60, now: Date = .now
     ) -> [DateInterval] {
-        var pieces = [interval]
-        for entry in entries where entry.deletedAt == nil {
-            let covered = DateInterval(start: entry.startedAt, end: max(entry.startedAt, entry.endedAt ?? now))
-            pieces = pieces.flatMap { piece -> [DateInterval] in
-                guard let overlap = piece.intersection(with: covered), overlap.duration > 0 else { return [piece] }
-                var rest: [DateInterval] = []
-                if overlap.start > piece.start { rest.append(DateInterval(start: piece.start, end: overlap.start)) }
-                if overlap.end < piece.end { rest.append(DateInterval(start: overlap.end, end: piece.end)) }
-                return rest
-            }
-        }
-        return pieces.filter { $0.duration >= minimum }
+        let covered = entries.filter { $0.deletedAt == nil }.map { $0.interval(at: now) }
+        return AgentTime.subtracting(covered, from: [interval]).filter { $0.duration >= minimum }
     }
 
     /// Groups commits into work sessions: commits less than `gap` apart are one session, which starts `lead`

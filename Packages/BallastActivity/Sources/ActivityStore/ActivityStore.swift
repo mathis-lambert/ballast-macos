@@ -60,6 +60,10 @@ public final class ActivityStore: Sendable {
                 t.column("occurrence", .jsonText)
             }
         }
+        // What the agents did, read by kind and overlap every few minutes.
+        migrator.registerMigration("activity-v2") { db in
+            try db.create(index: "activityEvent_on_kind_end", on: "activityEvent", columns: ["kind", "end"])
+        }
         return migrator
     }
 
@@ -135,15 +139,30 @@ public final class ActivityStore: Sendable {
     @discardableResult
     public func propose(_ suggestions: [Suggestion]) throws -> Int {
         guard !suggestions.isEmpty else { return 0 }
-        return try db.write { db in
-            var added = 0
-            for suggestion in suggestions
-            where try Suggestion.filter(Column("key") == suggestion.key).fetchCount(db) == 0 {
-                try suggestion.insert(db)
-                added += 1
-            }
-            return added
+        return try db.write { try Self.add(suggestions, $0) }
+    }
+
+    /// Makes the uncovered work waiting for review what `found` says: `propose`s it, and withdraws what `sources`
+    /// proposed since `start` that is no longer there (a session covers it now, or a later commit moved its end).
+    /// Returns whether anything changed.
+    public func reviewed(_ found: [Suggestion], sources: Set<SourceID>, since start: Date) throws -> Bool {
+        try db.write { db in
+            let gone = try Suggestion.filter(Column("state") == Suggestion.State.pending.rawValue)
+                .filter(Column("kind") == Suggestion.Kind.uncovered.rawValue && Column("start") >= start)
+                .filter(sources.map(\.rawValue).contains(Column("source")))
+                .filter(!found.map(\.key).contains(Column("key"))).deleteAll(db)
+            return try Self.add(found, db) + gone > 0
         }
+    }
+
+    private static func add(_ suggestions: [Suggestion], _ db: Database) throws -> Int {
+        var added = 0
+        for suggestion in suggestions
+        where try Suggestion.filter(Column("key") == suggestion.key).fetchCount(db) == 0 {
+            try suggestion.insert(db)
+            added += 1
+        }
+        return added
     }
 
     public func pendingSuggestions() throws -> [Suggestion] {

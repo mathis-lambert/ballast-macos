@@ -224,4 +224,20 @@ private func you(_ from: Double, _ to: Double) -> ActivityEvent {
         let text = Timeline.condense(lines, zone: TimeZone(identifier: "UTC")!)
         #expect(text == "13:05–13:35 Claude Code agent working: x")
     }
+
+    @Test func timeYouDeletedIsNotRecordedAgain() {
+        let piece = AgentTime.Piece(
+            projectId: ellie, interval: DateInterval(start: at(0), end: at(60)), agents: ["Claude Code"])
+        let window = DateInterval(start: at(-60), end: at(120))
+        let plan = AgentTime.reconcile(
+            [piece], existing: [], recordedHere: [], settled: [DateInterval(start: at(0), end: at(40))], yours: [],
+            window: window)
+        // Only what the agent did since is new.
+        #expect(plan.save.map(\.startedAt) == [at(40)] && plan.delete.isEmpty)
+    }
+
+    @Test func anEmptyCutSplitsNothing() {
+        let hour = DateInterval(start: at(0), end: at(60))
+        #expect(AgentTime.subtracting([DateInterval(start: at(20), duration: 0)], from: [hour]) == [hour])
+    }
 }

@@ -27,13 +27,12 @@ public final class BrowserSource: ActivitySource {
 
     private let exclusions: Exclusions
     private let runner = ScriptRunner()
-    private var recorder = FocusRecorder<Tab>()
-    private var emit: (Tab, DateInterval) -> Void = { _, _ in }
+    private var stretches: FocusStretches<Tab>?
+    private var continuation: AsyncStream<ActivityEvent>.Continuation?
     private var frontmost: FrontmostApp?
     private var presence: Presence?
     private var focused: FocusedWindow?
     private var poll: Heartbeat?
-    private var cut: Alarm?
     private var browser: (browser: Browser, name: String)?
     /// Browsers whose Apple Events the user allowed: asked once, again only when a script is refused.
     private var allowed: Set<String> = []
@@ -47,21 +46,17 @@ public final class BrowserSource: ActivitySource {
 
     public func start() -> AsyncStream<ActivityEvent> {
         AsyncStream { continuation in
-            emit = { tab, interval in
+            self.continuation = continuation
+            stretches = FocusStretches { tab, interval in
                 continuation.yield(
                     ActivityEvent(
                         source: Self.id, kind: .focus, start: interval.start, end: interval.end, app: tab.bundleID,
                         appName: tab.appName, title: tab.title, url: tab.url,
                         hints: Hints(issue: HintReader.issue(in: tab.title) ?? HintReader.issue(in: tab.url))))
             }
-            cut = Alarm { [weak self] in
-                guard let self else { return }
-                record(recorder.tick(at: .now, lastInput: Input.lastInput()))
-            }
             focused = FocusedWindow { [weak self] _, _ in self?.read() }
             frontmost = FrontmostApp { [weak self] in self?.frontmostChanged($0) }
             presence = Presence(away: { [weak self] _ in self?.show(nil) }, back: { [weak self] in self?.read() })
-            continuation.onTermination = { _ in Task { @MainActor in self.stop() } }
         }
     }
 
@@ -123,21 +118,17 @@ public final class BrowserSource: ActivitySource {
         }
     }
 
-    private func show(_ tab: Tab?) { record(recorder.show(tab, at: .now, lastInput: Input.lastInput())) }
+    private func show(_ tab: Tab?) { stretches?.show(tab) }
 
-    /// Emits the stretch that ended and sets the alarm for the next cut.
-    private func record(_ ended: (Tab, DateInterval)?) {
-        if let (tab, interval) = ended { emit(tab, interval) }
-        if let next = recorder.nextCut { cut?.set(at: next, tolerance: 30) } else { cut?.cancel() }
-    }
-
-    private func stop() {
-        show(nil)
+    public func stop() {
         frontmost = nil
         presence = nil
         focused = nil
         poll = nil
-        cut = nil
+        browser = nil
+        show(nil)
+        stretches = nil
+        continuation?.finish()
     }
 }
 

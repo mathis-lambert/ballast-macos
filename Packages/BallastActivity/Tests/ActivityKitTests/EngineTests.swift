@@ -36,11 +36,12 @@ struct Harness {
     var running: TimeEntry?
     var history: [TimeEntry] = []
     var folders = [hybird]
+    var lastInput = Date.distantFuture
 
     var context: ActivityEngine.Context {
         .init(
             running: running, attribution: Attribution(folders: folders), history: history, day: paris,
-            clientOf: { catalog.client(ofProject: $0) })
+            lastInput: lastInput, clientOf: { catalog.client(ofProject: $0) })
     }
 
     mutating func feed(_ event: ActivityEvent) -> [Proposal] { engine.ingest(event, context: context, now: event.end) }
@@ -48,6 +49,17 @@ struct Harness {
 }
 
 @Suite struct EngineTests {
+    @Test func filesAnAgentChangesWhileYouAreAwayProposeNothing() {
+        var harness = Harness()
+        harness.lastInput = at(0)
+        #expect(harness.feed(edit(10)).isEmpty)
+        #expect(harness.engine.span == nil)
+        // Back at the keyboard: the next change is yours, from now.
+        harness.lastInput = at(30)
+        #expect(
+            harness.feed(edit(31)) == [.start(StartProposal(target: .project(ellie), since: at(31), folder: "hybird"))])
+    }
+
     @Test func activityInALinkedFolderProposesAStartOncePerSpan() {
         var harness = Harness()
         #expect(harness.feed(focus(0, 3)).isEmpty)

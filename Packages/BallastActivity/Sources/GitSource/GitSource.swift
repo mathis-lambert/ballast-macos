@@ -23,7 +23,8 @@ public final class GitSource: ActivitySource {
         var name: String { URL(fileURLWithPath: path).lastPathComponent }
     }
 
-    private let folders: [WorkFolder]
+    private let context: SourceContext
+    private var continuation: AsyncStream<ActivityEvent>.Continuation?
     /// Found off the main actor at the first read.
     private var repositories: [Repository]?
     /// The newest commit read, per repository: the next read starts there.
@@ -35,18 +36,19 @@ public final class GitSource: ActivitySource {
     private static let sinceKey = "activity.git.since"
 
     public init(context: SourceContext) {
-        folders = context.folders
+        self.context = context
         let saved = UserDefaults.standard.dictionary(forKey: Self.sinceKey) as? [String: Double] ?? [:]
         since = saved.mapValues { Date(timeIntervalSince1970: $0) }
     }
 
     public func start() -> AsyncStream<ActivityEvent> {
         AsyncStream { continuation in
+            self.continuation = continuation
             let read: @MainActor () -> Void = { [weak self] in
                 guard let self, reading == nil else { return }
                 reading = Task {
                     let oldest = Date.now.addingTimeInterval(-ActivityEngine.lookback)
-                    if self.repositories == nil { self.repositories = await Self.discover(in: folders) }
+                    if self.repositories == nil { self.repositories = await Self.discover(in: context.folders) }
                     let repositories = self.repositories ?? []
                     for repository in repositories {
                         let refs = await Self.lastMove(of: repository)
@@ -54,7 +56,10 @@ public final class GitSource: ActivitySource {
                         moved[repository.path] = refs
                         let from = max(since[repository.path] ?? oldest, oldest)
                         let commits = await Self.commits(in: repository, since: from)
-                        for commit in commits { continuation.yield(commit) }
+                        guard !Task.isCancelled else { return }
+                        for commit in commits where !context.wasPaused(during: commit.interval) {
+                            continuation.yield(commit)
+                        }
                         since[repository.path] = commits.map(\.start).max().map { $0.addingTimeInterval(1) } ?? from
                     }
                     UserDefaults.standard.set(since.mapValues(\.timeIntervalSince1970), forKey: Self.sinceKey)
@@ -63,13 +68,13 @@ public final class GitSource: ActivitySource {
             }
             read()
             heartbeat = Heartbeat(every: 10 * 60, read)
-            continuation.onTermination = { _ in Task { @MainActor in self.stop() } }
         }
     }
 
-    private func stop() {
+    public func stop() {
         heartbeat = nil
         reading?.cancel()
+        continuation?.finish()
     }
 
     nonisolated static func discover(in folders: [WorkFolder]) async -> [Repository] {
@@ -95,7 +100,7 @@ public final class GitSource: ActivitySource {
         }.value
     }
 
-    /// The repository's `user.email`, read once per path.
+    /// The repository's `user.email`, read once per path. Without one no commit can be told as yours: none is read.
     nonisolated private static let emails = EmailCache()
 
     nonisolated static func commits(in repository: Repository, since: Date) async -> [ActivityEvent] {
@@ -104,11 +109,11 @@ public final class GitSource: ActivitySource {
             let email = emails.email(for: path) {
                 git(["-C", path, "config", "user.email"]).trimmingCharacters(in: .whitespacesAndNewlines)
             }
-            var arguments = [
+            guard !email.isEmpty else { return [] }
+            let arguments = [
                 "-C", path, "log", "--all", "--source", "--no-merges", "--since=\(Int(since.timeIntervalSince1970))",
-                "--format=%H%x1f%ct%x1f%S%x1f%s",
+                "--format=%H%x1f%ct%x1f%S%x1f%s", "--author=\(email)",
             ]
-            if !email.isEmpty { arguments.append("--author=\(email)") }
             return git(arguments).split(separator: "\n").compactMap { line -> ActivityEvent? in
                 let parts = line.split(separator: "\u{1f}", maxSplits: 3, omittingEmptySubsequences: false)
                 guard parts.count == 4, let seconds = TimeInterval(parts[1]) else { return nil }
@@ -156,7 +161,7 @@ private final class EmailCache: Sendable {
     func email(for path: String, read: () -> String) -> String {
         if let known = emails.withLock({ $0[path] }) { return known }
         let email = read()
-        emails.withLock { $0[path] = email }
+        if !email.isEmpty { emails.withLock { $0[path] = email } }
         return email
     }
 }

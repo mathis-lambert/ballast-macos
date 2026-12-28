@@ -138,7 +138,9 @@ public struct AttributionRule: Codable, Sendable, Hashable, Identifiable {
         guard !pattern.isEmpty else { return false }
         switch match {
         case .app: return event.app?.caseInsensitiveCompare(pattern) == .orderedSame
-        case .domain: return event.host.map { Exclusions.host($0, isWithin: pattern.lowercased()) } ?? false
+        case .domain:
+            guard let host = event.host, let domain = Exclusions.site(from: pattern) else { return false }
+            return Exclusions.host(host, isWithin: domain)
         case .title: return event.title?.range(of: pattern, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         }
     }
@@ -241,10 +243,23 @@ public struct Exclusions: Codable, Sendable, Hashable {
     public func excludes(host: String) -> Bool {
         let host = host.lowercased()
         return domains.contains { entry in
-            let entry = entry.lowercased().trimmingCharacters(in: .whitespaces)
-            guard !entry.isEmpty else { return false }
+            guard let entry = Self.site(from: entry) else { return false }
             return entry.contains(".") ? Self.host(host, isWithin: entry) : host.contains(entry)
         }
+    }
+
+    /// The site someone typed or pasted, as it is matched: "https://www.mybank.com/login" → "mybank.com",
+    /// "bank" → "bank". Nil when there is none in it.
+    public static func site(from text: String) -> String? {
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let scheme = text.range(of: "://") { text = String(text[scheme.upperBound...]) }
+        text = String(text.prefix { !"/?#".contains($0) })
+        if let user = text.lastIndex(of: "@") { text = String(text[text.index(after: user)...]) }
+        text = String(text.prefix { $0 != ":" })
+        for prefix in ["*.", "www."] where text.hasPrefix(prefix) { text = String(text.dropFirst(prefix.count)) }
+        text = text.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard !text.isEmpty, text.allSatisfy({ $0.isLetter || $0.isNumber || "-._".contains($0) }) else { return nil }
+        return text
     }
 
     static func host(_ host: String, isWithin domain: String) -> Bool {
