@@ -11,7 +11,6 @@ import Foundation
 public actor SyncEngine {
     public struct Report: Sendable, Equatable {
         public var sent = 0
-        public var received = 0
         public var conflicts = 0
         public var pending = 0
         /// Writes wait: the workspace is read-only (its plan ended). Queued writes are kept and sent once it's back.
@@ -87,6 +86,7 @@ public actor SyncEngine {
         } catch APIError.rejected, APIError.invalidResponse {
             info = nil
         }
+        try Task.checkCancellation()
         accountReadAt = now
         accountMissing = info == nil
         guard let info else { return }
@@ -136,7 +136,7 @@ public actor SyncEngine {
         retryNow = false
         // Each op is attempted at most a few times in one round, so a conflict loop can't spin.
         var guardrail = 0
-        outbox: while let op = try store.nextOp() {
+        outbox: while let op = try store.takeNextOp() {
             guardrail += 1
             if guardrail > 1000 { break }
             do {
@@ -202,14 +202,18 @@ public actor SyncEngine {
         var cursor = store.cursor
         for _ in 0..<200 {
             let page = try await api.changes(since: cursor)
+            // Signed out meanwhile: the page is another account's now.
+            try Task.checkCancellation()
             try store.apply(page)
-            report.received += page.entries.count + page.projects.count
             cursor = page.cursor
             if !page.more { break }
         }
-        if let clients = try? await api.clients() { try store.replaceClients(clients) }
+        let clients = try? await api.clients()
+        try Task.checkCancellation()
+        if let clients { try store.replaceClients(clients) }
         // Statements are shown, never synced back: a failure here leaves the last ones in place.
         if let statements = try? await api.statements(), let unbilled = try? await api.unbilled() {
+            try Task.checkCancellation()
             try store.replaceBilling(statements: statements, unbilled: unbilled)
         }
         try store.setMeta("lastSync", Date.now)

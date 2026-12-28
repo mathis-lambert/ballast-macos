@@ -166,4 +166,44 @@ private func setUp() throws -> (FakeServer, LocalStore, SyncEngine) {
         try await engine.sync()
         #expect(server.entries.isEmpty)
     }
+
+    @Test func deletingASessionWhileItIsBeingSentDeletesItOnTheServerToo() async throws {
+        let (server, store, engine) = try setUp()
+        let entry = TimeEntry(projectId: project.id, title: "review", startedAt: ago(-3600), endedAt: ago(-1800))
+        try store.save(entry)
+        server.beforeAnswer = { try? store.delete(entry.id) }
+        try await engine.sync()
+        #expect(server.entries[entry.id]?.deletedAt != nil)
+        #expect(try store.entry(entry.id) == nil)
+        #expect(try store.pendingCount() == 0)
+    }
+
+    @Test func aProxys404LosesNothing() async throws {
+        let (server, store, engine) = try setUp()
+        let kept = TimeEntry(projectId: project.id, title: "review", startedAt: ago(-3600), endedAt: ago(-1800))
+        let gone = TimeEntry(projectId: project.id, title: "standup", startedAt: ago(-7200), endedAt: ago(-5400))
+        try store.save(kept)
+        try store.save(gone)
+        try await engine.sync()
+        try store.save(TimeEntry(projectId: project.id, title: "new", startedAt: ago(-900), endedAt: ago(-600)))
+        try store.delete(gone.id)
+        server.restarting = true
+        await #expect(throws: APIError.unavailable(status: 404)) { try await engine.sync() }
+        #expect(try store.pendingCount() == 2)
+        #expect(try store.overwritten().isEmpty)
+        server.restarting = false
+        #expect(try await engine.sync().pending == 0)
+        #expect(server.entries[gone.id]?.deletedAt != nil)
+        #expect(server.entries.count == 3)
+    }
+
+    @Test func aProjectThatIsNotBillableGivesSessionsThatAreNot() async throws {
+        let (server, store, engine) = try setUp()
+        server.projects = [Project(id: project.id, clientId: client.id, name: "Internal", billable: false, seq: 1)]
+        try await engine.sync()
+        let entry = try store.start(projectId: project.id, title: "", at: ago(-600))
+        #expect(!entry.billable)
+        try await engine.sync()
+        #expect(server.entries[entry.id]?.billable == false)
+    }
 }

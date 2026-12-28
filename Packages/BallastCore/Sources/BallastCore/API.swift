@@ -33,7 +33,7 @@ public enum APIError: Error, Equatable, Sendable {
     case planRequired(String)
     /// The server refused the request for good (400, 403, 404, 415, 422).
     case rejected(status: Int, message: String)
-    /// 5xx or 429: the server answered but could not do it now.
+    /// 5xx, 429, or a 404 from a proxy in front of the server: it can't do it now.
     case unavailable(status: Int)
     case invalidResponse
 }
@@ -54,11 +54,11 @@ public actor BallastAPI {
 
     public func clients() async throws -> [Client] { try await get("clients") }
 
-    /// The account and its access, or nil from a server that doesn't publish it (404).
+    /// The account and its access, or nil from a server that doesn't publish it (404, whoever answers it).
     public func account() async throws -> AccountInfo? {
         do {
             return try await get("account")
-        } catch APIError.rejected(status: 404, _) {
+        } catch APIError.rejected(status: 404, _), APIError.unavailable(status: 404) {
             return nil
         }
     }
@@ -83,7 +83,7 @@ public actor BallastAPI {
     /// The session, or nil when it does not exist or was deleted.
     public func entry(_ id: UUID) async throws -> TimeEntry? {
         do {
-            return try await get("time/entries/\(id.uuidString.lowercased())")
+            return try await get(Self.path(id))
         } catch APIError.rejected(status: 404, _) {
             return nil
         }
@@ -91,24 +91,27 @@ public actor BallastAPI {
 
     /// The sync write: creates the session under `id` or updates it from `version`.
     public func put(_ id: UUID, _ input: EntryInput, ifMatch version: Int?) async throws -> TimeEntry {
-        var headers = ["Content-Type": "application/json"]
-        if let version, version > 0 { headers["If-Match"] = "\"\(version)\"" }
         let body = try JSONEncoder.ballast.encode(input)
-        let data = try await send("PUT", "time/entries/\(id.uuidString.lowercased())", body: body, headers: headers)
+        let data = try await send("PUT", Self.path(id), body: body, headers: Self.match(version))
         return try JSONDecoder.ballast.decode(Envelope<TimeEntry>.self, from: data).data
     }
 
     public func delete(_ id: UUID, ifMatch version: Int?) async throws {
-        var headers: [String: String] = [:]
-        if let version, version > 0 { headers["If-Match"] = "\"\(version)\"" }
         do {
-            _ = try await send("DELETE", "time/entries/\(id.uuidString.lowercased())", headers: headers)
+            _ = try await send("DELETE", Self.path(id), headers: Self.match(version))
         } catch APIError.rejected(status: 404, _) {
             // Never reached the server, or already gone: nothing to delete.
         }
     }
 
     // MARK: Plumbing
+
+    private static func path(_ entry: UUID) -> String { "time/entries/\(entry.uuidString.lowercased())" }
+
+    /// The version an edit was based on, when the server gave one.
+    private static func match(_ version: Int?) -> [String: String] {
+        version.flatMap { $0 > 0 ? ["If-Match": "\"\($0)\""] : nil } ?? [:]
+    }
 
     func get<T: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> T {
         try Self.unwrap(T.self, from: try await send("GET", path, query: query))
@@ -161,14 +164,18 @@ public actor BallastAPI {
         case 401: throw APIError.signedOut
         case 402: throw APIError.planRequired(problemTitle(data))
         case 409: throw APIError.conflict(problemTitle(data))
+        // Without a problem body it isn't Ballast's 404 but a proxy's, while the server restarts.
+        case 404 where problem(data) == nil: throw APIError.unavailable(status: 404)
         case 429, 500...: throw APIError.unavailable(status: response.statusCode)
         default: throw APIError.rejected(status: response.statusCode, message: problemTitle(data))
         }
     }
 
     /// The `title` of an RFC 9457 problem body.
-    static func problemTitle(_ data: Data) -> String {
-        struct Problem: Decodable { var title: String? }
-        return (try? JSONDecoder().decode(Problem.self, from: data))?.title ?? ""
+    static func problemTitle(_ data: Data) -> String { problem(data) ?? "" }
+
+    private static func problem(_ data: Data) -> String? {
+        struct Problem: Decodable { var title: String }
+        return (try? JSONDecoder().decode(Problem.self, from: data))?.title
     }
 }

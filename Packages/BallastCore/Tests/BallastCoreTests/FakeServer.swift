@@ -13,6 +13,10 @@ final class FakeServer: Transport, @unchecked Sendable {
     var frozen: Set<UUID> = []
     var seq: Int64 = 0
     var reachable = true
+    /// A proxy answers its own plain 404 while the server restarts.
+    var restarting = false
+    /// Runs once, after a write went through and before its answer arrives.
+    var beforeAnswer: (() -> Void)?
     /// The workspace's plan ended: every write is refused with 402.
     var planEnded = false
     /// `GET /account`; nil answers 404 (an older server).
@@ -22,11 +26,17 @@ final class FakeServer: Transport, @unchecked Sendable {
     var requests: [String] = []
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        try lock.withLock { try handle(request) }
+        let answer = try lock.withLock { try handle(request) }
+        if request.httpMethod == "PUT", let hook = beforeAnswer {
+            beforeAnswer = nil
+            hook()
+        }
+        return answer
     }
 
     private func handle(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
         guard reachable else { throw URLError(.notConnectedToInternet) }
+        if restarting { return (Data("404 page not found".utf8), response(404)) }
         let url = request.url!
         let path = url.path.replacingOccurrences(of: "/api/v1/", with: "")
         let method = request.httpMethod ?? "GET"
@@ -90,8 +100,7 @@ final class FakeServer: Transport, @unchecked Sendable {
             let values = handOver(input, id: id)
             var entry = TimeEntry(
                 id: id, projectId: values.projectId, kind: values.kind ?? .work, title: values.title,
-                startedAt: values.startedAt,
-                endedAt: values.endedAt, billable: true)
+                startedAt: values.startedAt, endedAt: values.endedAt, billable: values.billable ?? true)
             bump(&entry)
             return ok(entry, 201)
         default:
