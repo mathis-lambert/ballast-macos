@@ -465,79 +465,70 @@ final class PaletteController {
 
     var commands: [PaletteItem] {
         var result = [
-            PaletteItem(
-                id: "new", section: .command, title: String(localized: "Add a session…"), symbol: "plus",
-                keywords: "new create record session",
-                actions: [
-                    PaletteAction(id: "new", title: String(localized: "Add a session…"), symbol: "plus", key: .new) {
-                        [unowned self] in open(EntryEditorRequest())
-                    }
-                ])
+            command(
+                "new", String(localized: "Add a session…"), symbol: "plus", keywords: "new create record session",
+                key: .new
+            ) { [unowned self] in open(EntryEditorRequest()) }
         ]
         if model.account != nil {
             result.append(
-                PaletteItem(
-                    id: "web", section: .command, title: String(localized: "Open Ballast on the web"),
-                    symbol: "safari", keywords: "browser web statements calendar reports",
-                    actions: [
-                        PaletteAction(id: "web", title: String(localized: "Open"), symbol: "safari", key: .web) {
-                            [unowned self] in
-                            model.openWeb()
-                            close()
-                        }
-                    ]))
+                command(
+                    "web", String(localized: "Open Ballast on the web"), symbol: "safari",
+                    keywords: "browser web statements calendar reports", action: String(localized: "Open"), key: .web
+                ) { [unowned self] in
+                    model.openWeb()
+                    close()
+                })
             result.append(
-                PaletteItem(
-                    id: "sync", section: .command, title: String(localized: "Sync now"),
-                    symbol: "arrow.triangle.2.circlepath", keywords: "refresh server",
-                    actions: [
-                        PaletteAction(
-                            id: "sync", title: String(localized: "Sync now"), symbol: "arrow.triangle.2.circlepath"
-                        ) { [unowned self] in
-                            Task { await model.syncNow() }
-                            model.showToast(String(localized: "Syncing"), symbol: "arrow.triangle.2.circlepath")
-                            close()
-                        }
-                    ]))
+                command(
+                    "sync", String(localized: "Sync now"), symbol: "arrow.triangle.2.circlepath",
+                    keywords: "refresh server"
+                ) { [unowned self] in
+                    model.kick()
+                    model.showToast(String(localized: "Syncing"), symbol: "arrow.triangle.2.circlepath")
+                    close()
+                })
         }
         if !activity.preferences.sources.isEmpty {
             let paused = activity.preferences.isPaused()
             result.append(
-                PaletteItem(
-                    id: "pause", section: .command,
-                    title: paused
+                command(
+                    "pause",
+                    paused
                         ? String(localized: "Resume activity tracking")
                         : String(localized: "Pause activity tracking for an hour"),
                     symbol: paused ? "play.circle" : "pause.circle", keywords: "privacy activity pause resume",
-                    actions: [
-                        PaletteAction(
-                            id: "pause", title: paused ? String(localized: "Resume") : String(localized: "Pause"),
-                            symbol: paused ? "play.circle" : "pause.circle"
-                        ) { [unowned self] in
-                            activity.pause(for: paused ? nil : 3600)
-                            model.showToast(
-                                paused
-                                    ? String(localized: "Activity tracking resumed")
-                                    : String(localized: "Activity tracking paused for an hour"),
-                                symbol: paused ? "play.circle.fill" : "pause.circle.fill")
-                            close()
-                        }
-                    ]))
+                    action: paused ? String(localized: "Resume") : String(localized: "Pause")
+                ) { [unowned self] in
+                    activity.pause(for: paused ? nil : 3600)
+                    model.showToast(
+                        paused
+                            ? String(localized: "Activity tracking resumed")
+                            : String(localized: "Activity tracking paused for an hour"),
+                        symbol: paused ? "play.circle.fill" : "pause.circle.fill")
+                    close()
+                })
         }
         result.append(
-            PaletteItem(
-                id: "settings", section: .command, title: String(localized: "Settings…"), symbol: "gearshape",
+            command(
+                "settings", String(localized: "Settings…"), symbol: "gearshape",
                 keywords: "preferences shortcuts hotkeys menu bar suggestions",
-                actions: [
-                    PaletteAction(
-                        id: "settings", title: String(localized: "Open Settings"), symbol: "gearshape",
-                        key: .settings
-                    ) { [unowned self] in
-                        close()
-                        openSettings()
-                    }
-                ]))
+                action: String(localized: "Open Settings"), key: .settings
+            ) { [unowned self] in
+                close()
+                openSettings()
+            })
         return result
+    }
+
+    /// A line that does one thing, named `action` when that differs from the line's title.
+    private func command(
+        _ id: String, _ title: String, symbol: String, keywords: String, action: String? = nil,
+        key: PaletteKey? = nil, run: @escaping () -> Void
+    ) -> PaletteItem {
+        PaletteItem(
+            id: id, section: .command, title: title, symbol: symbol, keywords: keywords,
+            actions: [PaletteAction(id: id, title: action ?? title, symbol: symbol, key: key, run: run)])
     }
 
     private func matches(_ item: PaletteItem, _ query: String) -> Bool {

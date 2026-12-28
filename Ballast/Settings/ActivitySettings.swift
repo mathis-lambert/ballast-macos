@@ -169,7 +169,7 @@ struct ActivitySettings: View {
                 HStack {
                     TextField("Website", text: $newDomain, prompt: Text(verbatim: "example.com"))
                         .onSubmit(addDomain)
-                    Button("Add", action: addDomain).disabled(newDomain.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Add", action: addDomain).disabled(Exclusions.site(from: newDomain) == nil)
                 }
             }
             Button("Restore the defaults") { activity.update { $0.exclusions = .defaults } }
@@ -185,8 +185,7 @@ struct ActivitySettings: View {
     }
 
     private func addDomain() {
-        let domain = newDomain.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !domain.isEmpty else { return }
+        guard let domain = Exclusions.site(from: newDomain) else { return }
         activity.update { if !$0.exclusions.domains.contains(domain) { $0.exclusions.domains.append(domain) } }
         newDomain = ""
     }

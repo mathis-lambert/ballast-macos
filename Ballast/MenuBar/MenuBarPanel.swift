@@ -351,7 +351,6 @@ private struct ResumeRow: View {
     }
 }
 
-/// "3 to review" → the palette, where each one is a line with its actions.
 /// The actions on a finished session, for the resume rows' context menu.
 private struct SessionMenu: View {
     let model: AppModel
@@ -520,7 +519,6 @@ func projectOptions(_ model: AppModel) -> [ComboboxOption<UUID>] {
         .sorted { (model.client($0.clientId)?.name ?? "", $0.name) < (model.client($1.clientId)?.name ?? "", $1.name) }
         .map {
             ComboboxOption(
-                id: $0.id, title: $0.name, dot: $0.tint, section: model.client($0.clientId)?.name,
-                keywords: model.client($0.clientId)?.name ?? "")
+                id: $0.id, title: $0.name, dot: $0.tint, section: model.client($0.clientId)?.name)
         }
 }

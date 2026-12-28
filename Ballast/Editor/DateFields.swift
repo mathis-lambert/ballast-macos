@@ -1,14 +1,13 @@
 import SwiftUI
 
 /// A date and a time side by side: a button that opens a month calendar, and a time field.
-/// Changing one keeps the other. Days after `latest` cannot be picked.
+/// Changing one keeps the other. Days to come cannot be picked.
 struct DateTimeField: View {
     @Binding var date: Date
     let calendar: Calendar
-    var latest: Date? = .now
     var body: some View {
         HStack(spacing: 6) {
-            DateButton(date: $date, calendar: calendar, latest: latest)
+            DateButton(date: $date, calendar: calendar)
             TimeField(date: $date, calendar: calendar).frame(width: 74)
         }
     }
@@ -18,7 +17,6 @@ struct DateTimeField: View {
 private struct DateButton: View {
     @Binding var date: Date
     let calendar: Calendar
-    let latest: Date?
     @State private var open = false
     var body: some View {
         Button {
@@ -43,7 +41,7 @@ private struct DateButton: View {
         .accessibilityLabel("Date")
         .accessibilityValue(date.formatted(date: .complete, time: .omitted))
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            MonthCalendar(selection: date, calendar: calendar, latest: latest) { day in
+            MonthCalendar(selection: date, calendar: calendar, latest: .now) { day in
                 date = Self.combine(day: day, time: date, calendar: calendar)
                 open = false
             }
@@ -181,18 +179,26 @@ struct TimeField: View {
                 step(-15)
                 return .handled
             }
-            .onAppear { text = Display.time(date, zone: calendar.timeZone) }
-            .onChange(of: date) { _, value in if !focused { text = Display.time(value, zone: calendar.timeZone) } }
+            .onAppear { text = shown(date) }
+            .onChange(of: date) { _, value in if !focused { text = shown(value) } }
             .accessibilityLabel("Time")
     }
 
+    /// "09:30", whatever clock the Mac shows: what `parseTime` reads.
+    private func shown(_ date: Date) -> String {
+        let clock = calendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", clock.hour ?? 0, clock.minute ?? 0)
+    }
+
     private func commit() {
+        // Untouched, the time keeps its seconds.
+        guard text != shown(date) else { return }
         if let (hour, minute) = Display.parseTime(text),
             let value = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date)
         {
             date = value
         }
-        text = Display.time(date, zone: calendar.timeZone)
+        text = shown(date)
     }
     private func step(_ minutes: Int) {
         commit()
@@ -202,7 +208,7 @@ struct TimeField: View {
         let wrapped = (snapped + 24 * 60) % (24 * 60)
         if let value = calendar.date(bySettingHour: wrapped / 60, minute: wrapped % 60, second: 0, of: date) {
             date = value
-            text = Display.time(value, zone: calendar.timeZone)
+            text = shown(value)
         }
     }
 }

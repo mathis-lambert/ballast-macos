@@ -45,7 +45,7 @@ private struct AccountSettings: View {
                     }
                     LabeledContent("Waiting to be sent", value: "\(model.pending)")
                     HStack {
-                        Button("Sync now") { Task { await model.syncNow() } }
+                        Button("Sync now") { model.kick() }
                         if model.accountInfo != nil {
                             Button("Account settings…") { model.openAccountSettings() }
                         }
