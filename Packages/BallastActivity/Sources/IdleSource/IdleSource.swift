@@ -37,7 +37,6 @@ public final class IdleSource: ActivitySource {
                 back: { [weak self] in self?.back(at: .now) })
             alarm = Alarm { [weak self] in self?.check() }
             check()
-            continuation.onTermination = { _ in Task { @MainActor in self.stop() } }
         }
     }
 
@@ -69,10 +68,10 @@ public final class IdleSource: ActivitySource {
         check()
     }
 
-    private func stop() {
+    public func stop() {
         presence = nil
         alarm = nil
         poll = nil
-        continuation = nil
+        continuation?.finish()
     }
 }

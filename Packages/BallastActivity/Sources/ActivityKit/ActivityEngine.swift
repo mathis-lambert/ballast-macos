@@ -64,6 +64,8 @@ public struct ActivityEngine: Sendable {
         public var notNow: TimeInterval = 2 * 3600
         /// After a timer stops, how long its project's activity proposes nothing.
         public var afterStop: TimeInterval = 30 * 60
+        /// A file changed or a commit made this long after the last input isn't your work: an agent's, a tool's.
+        public var presence: TimeInterval = 2 * 60
         public var proposesStarts = true
         public var asksAboutLongTimers = true
         /// A shorter session gets no proposed description.
@@ -86,17 +88,20 @@ public struct ActivityEngine: Sendable {
         /// Recent sessions: the usual length of a session.
         public var history: [TimeEntry]
         public var day: WorkingDay
+        /// The last keyboard, mouse or trackpad input.
+        public var lastInput: Date
         /// A project's client: a client and its projects are one family, proposed and held back together.
         public var clientOf: @Sendable (UUID) -> UUID?
 
         public init(
             running: TimeEntry?, attribution: Attribution, history: [TimeEntry], day: WorkingDay,
-            clientOf: @escaping @Sendable (UUID) -> UUID? = { _ in nil }
+            lastInput: Date = .distantFuture, clientOf: @escaping @Sendable (UUID) -> UUID? = { _ in nil }
         ) {
             self.running = running
             self.attribution = attribution
             self.history = history
             self.day = day
+            self.lastInput = lastInput
             self.clientOf = clientOf
         }
 
@@ -147,6 +152,11 @@ public struct ActivityEngine: Sendable {
             }
             // Read after the fact (a log or a history read late): past work, not work going on.
             guard now.timeIntervalSince(event.end) <= configuration.spanGap else { return [] }
+            if event.kind == .edit || event.kind == .commit,
+                event.start.timeIntervalSince(context.lastInput) > configuration.presence
+            {
+                return []
+            }
             record(event, attribution: context.attribution)
             return evaluate(context: context, now: now)
         }

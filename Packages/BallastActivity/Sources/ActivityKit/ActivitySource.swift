@@ -13,13 +13,12 @@ public struct SourceContext: Sendable, Equatable {
         self.pauses = pauses
     }
 
-    /// Whether tracking was paused at `date`.
-    public func wasPaused(at date: Date) -> Bool { pauses.contains { $0.contains(date) } }
+    /// Whether tracking was paused at some point of `interval`.
+    public func wasPaused(during interval: DateInterval) -> Bool { pauses.contains { $0.intersects(interval) } }
 }
 
 /// A source of activity: one module each (app in front, window titles, browser tabs, work folders, commits,
-/// calendar, idle). It reads only while its stream is iterated: cancelling the task that iterates the stream
-/// stops it and releases its observers.
+/// calendar, idle). It reads from `start()` to `stop()`, once.
 @MainActor
 public protocol ActivitySource: AnyObject {
     static var id: SourceID { get }
@@ -27,6 +26,9 @@ public protocol ActivitySource: AnyObject {
     static var permissions: [Permission] { get }
     init(context: SourceContext)
     func start() -> AsyncStream<ActivityEvent>
+    /// Releases the observers, hands over what is still held (the stretch in front) and ends the stream: whoever
+    /// iterates it gets everything read until now.
+    func stop()
     /// Forgets what the source remembers between launches (where it stopped reading), when the user clears
     /// what was recorded: what came before is never read again.
     static func forget()

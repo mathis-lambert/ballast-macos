@@ -21,6 +21,9 @@ public enum AgentTime {
         }
     }
 
+    /// Steps further apart are two stretches: the agent stopped, or waited on something long.
+    public static let stretchGap: TimeInterval = 5 * 60
+
     /// A lane per agent that worked at least `minimum` within `window`, the busiest first.
     public static func lanes(_ events: [ActivityEvent], in window: DateInterval, minimum: TimeInterval = 60)
         -> [Lane]
@@ -83,7 +86,8 @@ public enum AgentTime {
     /// `existing` is every live agent session overlapping `window`; this Mac changes or deletes only those it
     /// recorded itself (`recordedHere`), never one a statement holds, one an agent logged itself, one another Mac
     /// recorded or one that started before `window` (its start can't be seen any more). Those only count as
-    /// covered: their time is never recorded twice, whatever their project.
+    /// covered: their time is never recorded twice, whatever their project. So does `settled`, the time of the
+    /// sessions recorded here that you deleted or changed.
     ///
     /// A session recorded here that overlaps a piece becomes it, keeping its project: a stretch keeps the project
     /// it was recorded on, even when the client's usual project changed since. Pieces grow and merge as stretches
@@ -91,14 +95,14 @@ public enum AgentTime {
     /// (`yours`) now covers a session recorded here, it shrinks, splits or goes. A session no piece overlaps is
     /// otherwise never touched: clearing activity on this Mac doesn't delete time from the server.
     public static func reconcile(
-        _ pieces: [Piece], existing: [TimeEntry], recordedHere: Set<UUID>, yours: [DateInterval],
-        window: DateInterval
+        _ pieces: [Piece], existing: [TimeEntry], recordedHere: Set<UUID>, settled: [DateInterval] = [],
+        yours: [DateInterval], window: DateInterval
     ) -> (save: [TimeEntry], delete: [TimeEntry]) {
         let finished = existing.filter { $0.kind == .agent && $0.deletedAt == nil && $0.endedAt != nil }
         func isMine(_ entry: TimeEntry) -> Bool {
             recordedHere.contains(entry.id) && !entry.isHeld && entry.startedAt >= window.start
         }
-        let covered = finished.filter { !isMine($0) }.compactMap(\.interval)
+        let covered = finished.filter { !isMine($0) }.compactMap(\.interval) + settled
         let parts = pieces.flatMap { piece in
             subtracting(covered, from: [piece.interval]).filter { $0.duration >= 60 }.map { (piece, $0) }
         }
@@ -174,7 +178,8 @@ public enum AgentTime {
 
     /// The parts of `intervals` that none of `removed` covers.
     public static func subtracting(_ removed: [DateInterval], from intervals: [DateInterval]) -> [DateInterval] {
-        let removed = union(removed)
+        // An empty cut would split the interval around it.
+        let removed = union(removed.filter { $0.duration > 0 })
         return union(intervals).flatMap { interval -> [DateInterval] in
             var pieces: [DateInterval] = []
             var start = interval.start

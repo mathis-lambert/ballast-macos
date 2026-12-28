@@ -1,6 +1,7 @@
 import ActivityKit
 import AppKit
 import CoreGraphics
+import CoreServices
 
 /// The last keyboard, mouse or trackpad input: when, never what.
 public enum Input {
@@ -34,20 +35,29 @@ public final class FrontmostApp {
     }
 }
 
-/// Observes the user leaving and coming back: the screen locked or the Mac asleep. Releasing it stops
-/// observing.
+/// Observes the user leaving and coming back: the screen locked or the Mac asleep. They are back once the Mac is
+/// awake and unlocked, both. Releasing it stops observing.
 @MainActor
 public final class Presence {
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var reasons: Set<AwayReason> = []
 
     public init(away: @escaping @MainActor (AwayReason) -> Void, back: @escaping @MainActor () -> Void) {
+        let leave: @MainActor (AwayReason) -> Void = { [weak self] reason in
+            self?.reasons.insert(reason)
+            away(reason)
+        }
+        let comeBack: @MainActor (AwayReason) -> Void = { [weak self] reason in
+            self?.reasons.remove(reason)
+            if self?.reasons.isEmpty == true { back() }
+        }
         let workspace = NSWorkspace.shared.notificationCenter
         let distributed = DistributedNotificationCenter.default()
         let handlers: [(NotificationCenter, Notification.Name, @MainActor () -> Void)] = [
-            (workspace, NSWorkspace.willSleepNotification, { away(.asleep) }),
-            (workspace, NSWorkspace.didWakeNotification, back),
-            (distributed, Notification.Name("com.apple.screenIsLocked"), { away(.screenLocked) }),
-            (distributed, Notification.Name("com.apple.screenIsUnlocked"), back),
+            (workspace, NSWorkspace.willSleepNotification, { leave(.asleep) }),
+            (workspace, NSWorkspace.didWakeNotification, { comeBack(.asleep) }),
+            (distributed, Notification.Name("com.apple.screenIsLocked"), { leave(.screenLocked) }),
+            (distributed, Notification.Name("com.apple.screenIsUnlocked"), { comeBack(.screenLocked) }),
         ]
         observers = handlers.map { center, name, handler in
             (
@@ -283,9 +293,117 @@ public enum RepositoryFinder {
     }
 }
 
-extension FocusRecorder {
-    /// When the stretch in front will have lasted `cut`: the next tick worth running.
-    public var nextCut: Date? { current.map { $0.since.addingTimeInterval(cut) } }
+/// The stretches of what is in front, for the sources that follow it: emits each when it ends, and a long one
+/// every few minutes, on an alarm set for when it is due.
+@MainActor
+public final class FocusStretches<Subject: Equatable & Sendable> {
+    private var recorder = FocusRecorder<Subject>()
+    private let emit: (Subject, DateInterval) -> Void
+    private var cut: Alarm?
+
+    public init(_ emit: @escaping (Subject, DateInterval) -> Void) {
+        self.emit = emit
+        cut = Alarm { [weak self] in
+            guard let self else { return }
+            record(recorder.tick(at: .now, lastInput: Input.lastInput()))
+        }
+    }
+
+    /// `subject` is in front from now on (nil: nothing).
+    public func show(_ subject: Subject?, lastInput: Date = Input.lastInput()) {
+        record(recorder.show(subject, at: .now, lastInput: lastInput))
+    }
+
+    private func record(_ ended: (Subject, DateInterval)?) {
+        if let (subject, interval) = ended { emit(subject, interval) }
+        if let since = recorder.current?.since {
+            cut?.set(at: since.addingTimeInterval(recorder.cut), tolerance: 30)
+        } else {
+            cut?.cancel()
+        }
+    }
+}
+
+/// Follows changes in folders through FSEvents, batched every `latency` seconds. Releasing it stops it.
+@MainActor
+public final class FolderWatch {
+    private let changed: @MainActor ([String]) -> Void
+    private var stream: FSEventStreamRef?
+
+    /// `files`: reports the files created, removed, renamed or modified (never by Ballast); else the folders in
+    /// which something changed.
+    public init(_ paths: [String], latency: TimeInterval, files: Bool, changed: @escaping @MainActor ([String]) -> Void)
+    {
+        self.changed = changed
+        guard !paths.isEmpty else { return }
+        var context = FSEventStreamContext(
+            version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil,
+            copyDescription: nil)
+        let flags =
+            kFSEventStreamCreateFlagUseCFTypes
+            | (files ? kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagIgnoreSelf : 0)
+        stream = FSEventStreamCreate(
+            nil, files ? Self.filesCallback : Self.foldersCallback, &context, paths as CFArray,
+            FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latency, FSEventStreamCreateFlags(flags))
+        guard let stream else { return }
+        FSEventStreamSetDispatchQueue(stream, .main)
+        FSEventStreamStart(stream)
+    }
+
+    private static let foldersCallback: FSEventStreamCallback = { _, info, _, paths, _, _ in
+        FolderWatch.report(info, FolderWatch.strings(paths))
+    }
+
+    private static let filesCallback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
+        let relevant = FSEventStreamEventFlags(
+            kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRemoved
+                | kFSEventStreamEventFlagItemRenamed | kFSEventStreamEventFlagItemModified)
+        let paths = FolderWatch.strings(paths)
+        FolderWatch.report(
+            info, (0..<min(count, paths.count)).filter { flags[$0] & relevant != 0 }.map { paths[$0] })
+    }
+
+    nonisolated private static func strings(_ paths: UnsafeMutableRawPointer) -> [String] {
+        (unsafeBitCast(paths, to: NSArray.self) as? [String]) ?? []
+    }
+
+    nonisolated private static func report(_ info: UnsafeMutableRawPointer?, _ paths: [String]) {
+        guard let info else { return }
+        let watch = Unmanaged<FolderWatch>.fromOpaque(info).takeUnretainedValue()
+        MainActor.assumeIsolated { watch.changed(paths) }
+    }
+
+    isolated deinit {
+        guard let stream else { return }
+        FSEventStreamStop(stream)
+        FSEventStreamInvalidate(stream)
+        FSEventStreamRelease(stream)
+    }
+}
+
+/// The web browsers: their windows show sites, and only `BrowserSource` knows which, to leave the excluded ones
+/// and private windows out.
+public enum WebBrowsers {
+    private static let known: Set<String> = [
+        "com.apple.safari", "com.apple.safaritechnologypreview", "com.google.chrome", "com.google.chrome.beta",
+        "com.google.chrome.dev", "com.google.chrome.canary", "org.chromium.chromium", "company.thebrowser.browser",
+        "company.thebrowser.dia", "com.brave.browser", "com.brave.browser.beta", "com.brave.browser.nightly",
+        "com.microsoft.edgemac", "com.microsoft.edgemac.beta", "com.microsoft.edgemac.dev", "org.mozilla.firefox",
+        "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly", "app.zen-browser.zen", "com.vivaldi.vivaldi",
+        "com.operasoftware.opera", "com.operasoftware.operagx", "com.duckduckgo.macos.browser", "com.kagi.kagimacos",
+        "org.torproject.torbrowser", "net.waterfox.waterfox", "io.gitlab.librewolf-community", "net.imput.helium",
+        "ai.perplexity.comet", "com.openai.atlas",
+    ]
+
+    /// Whether the app is one: a known one, or the one that opens links on this Mac.
+    @MainActor public static func contain(_ bundleID: String) -> Bool {
+        let id = bundleID.lowercased()
+        if known.contains(id) { return true }
+        guard let opener = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!) else {
+            return false
+        }
+        return Bundle(url: opener)?.bundleIdentifier?.lowercased() == id
+    }
 }
 
 extension NSRunningApplication {
