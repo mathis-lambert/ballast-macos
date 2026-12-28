@@ -8,6 +8,32 @@ import Observation
 
 private let log = Logger(subsystem: "fr.mathislambert.Ballast", category: "app")
 
+/// Asks a loop for one more turn: a request made while it is busy is kept for its next wait.
+@MainActor
+private final class Kicks {
+    private var asked = false
+    private var sleep: Task<Void, Never>?
+
+    func send() {
+        asked = true
+        sleep?.cancel()
+    }
+
+    /// Returns when asked, after `seconds`, or when the caller's task is cancelled.
+    func wait(upTo seconds: TimeInterval) async {
+        if !asked {
+            let sleep = Task { _ = try? await Task.sleep(for: .seconds(seconds)) }
+            self.sleep = sleep
+            await withTaskCancellationHandler {
+                await sleep.value
+            } onCancel: {
+                sleep.cancel()
+            }
+        }
+        asked = false
+    }
+}
+
 /// Owns the local mirror, the sign-in and the sync loop, and every action views take. Views read its
 /// properties and call its methods; they never write to the store.
 @MainActor @Observable
@@ -29,7 +55,11 @@ final class AppModel {
     private(set) var account: OAuth.Account?
     /// The signed-in server's API.
     @ObservationIgnored private(set) var api: BallastAPI?
-    private(set) var connection: Connection = .signedOut
+    var connection: Connection { isSigningIn ? .signingIn : link }
+    /// The browser is open on the consent screen. What the server says goes on underneath, so cancelling goes back
+    /// to it.
+    private var isSigningIn = false
+    private var link: Connection = .signedOut
     private(set) var projects: [Project] = []
     private(set) var clients: [Client] = []
     private(set) var running: TimeEntry?
@@ -71,12 +101,11 @@ final class AppModel {
     @ObservationIgnored let transport: Transport
     @ObservationIgnored private var engine: SyncEngine?
     @ObservationIgnored private var pendingSignIn: OAuth.Pending?
-    @ObservationIgnored private var kicked = false
+    @ObservationIgnored private var kicks = Kicks()
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private let path = NWPathMonitor()
     @ObservationIgnored private var backoff: TimeInterval = 5
-    @ObservationIgnored private var isSyncing = false
     /// The last round sent or settled something: more may follow at once.
     @ObservationIgnored private var madeProgress = false
 
@@ -98,10 +127,11 @@ final class AppModel {
             let account = try? JSONDecoder().decode(OAuth.Account.self, from: data)
         {
             self.account = account
-            if tokenStore(for: account.issuer).load() != nil {
+            do {
+                if try tokenStore(for: account.issuer).load() != nil { connect(account) } else { link = .expired }
+            } catch {
+                // The Keychain is locked: syncing asks it again until it opens.
                 connect(account)
-            } else {
-                connection = .expired
             }
         }
         reload()
@@ -161,9 +191,11 @@ final class AppModel {
         }
     }
 
-    /// The project a new timer starts on: the chosen one, else the last one tracked.
+    /// The project a new timer starts on: the chosen one, else the last one tracked. Never an archived one: the
+    /// server refuses its sessions.
     var nextTimerProject: UUID? {
-        timerProject ?? recent.first(where: { project($0.projectId)?.archived == false })?.projectId
+        activeProjects.first { $0.id == timerProject }?.id
+            ?? recentProjects.first
             ?? activeProjects.first?.id
     }
 
@@ -220,7 +252,9 @@ final class AppModel {
 
     // MARK: Presenting
 
-    func edit(_ entry: TimeEntry) { present.editor(EntryEditorRequest(entry: entry)) }
+    func edit(_ entry: TimeEntry, title: String? = nil) {
+        present.editor(EntryEditorRequest(entry: entry, title: title))
+    }
     func newSession() { present.editor(EntryEditorRequest()) }
     func showToast(
         _ message: String, detail: String? = nil, symbol: String = "checkmark.circle.fill", undo: (() -> Void)? = nil
@@ -233,10 +267,8 @@ final class AppModel {
     /// Starts a timer (stopping the running one at the same instant). `announce` confirms it in the HUD, for
     /// shortcuts and the palette, which leave nothing else on screen.
     func start(projectId: UUID, title: String = "", at: Date = .now, announce: Bool = false) {
-        let previous = running
         let done = perform { try store.start(projectId: projectId, title: title, at: at) }
         timerTitle = ""
-        if done, let previous { ended(previous.id) }
         if announce && done {
             showToast(
                 String(localized: "Timer started"),
@@ -248,7 +280,6 @@ final class AppModel {
     func stop(at: Date = .now, announce: Bool = false) {
         let stopped = running
         let done = perform { try store.stop(at: at) }
-        if done, let stopped { ended(stopped.id) }
         if announce, done, let stopped {
             showToast(
                 String(localized: "Timer stopped"),
@@ -265,9 +296,16 @@ final class AppModel {
         }
     }
 
-    /// Tells whoever listens that a session ended, as it is stored now.
-    private func ended(_ id: UUID) {
-        if let entry = try? store.entry(id), entry.endedAt != nil { sessionEnded(entry) }
+    /// A new session, billable as its project is.
+    private func newEntry(_ projectId: UUID, title: String, start: Date, end: Date) -> TimeEntry {
+        TimeEntry(
+            projectId: projectId, title: title, startedAt: start, endedAt: end,
+            billable: project(projectId)?.billable ?? true)
+    }
+
+    /// The session as it is stored now; nil once deleted.
+    func current(_ entry: TimeEntry) -> TimeEntry? {
+        (try? store.entry(entry.id)).flatMap { $0.deletedAt == nil ? $0 : nil }
     }
 
     @discardableResult
@@ -318,7 +356,7 @@ final class AppModel {
         if let interval = parsed.interval {
             if let problem = problem(start: interval.start, end: interval.end) { return problem }
             record(
-                TimeEntry(projectId: projectId, title: parsed.title, startedAt: interval.start, endedAt: interval.end),
+                newEntry(projectId, title: parsed.title, start: interval.start, end: interval.end),
                 announce: announce)
         } else {
             start(projectId: projectId, title: parsed.title, announce: announce)
@@ -340,8 +378,7 @@ final class AppModel {
     func accept(_ suggestion: Suggestion, projectId: UUID) {
         accept(
             suggestion,
-            as: TimeEntry(
-                projectId: projectId, title: suggestion.title, startedAt: suggestion.start, endedAt: suggestion.end))
+            as: newEntry(projectId, title: suggestion.title, start: suggestion.start, end: suggestion.end))
     }
 
     /// Records the suggestion as `entry`, edited or not.
@@ -365,6 +402,15 @@ final class AppModel {
         }
     }
 
+    /// Makes the uncovered work waiting for review what `found` says (`ActivityStore.reviewed`).
+    func reviewed(_ found: [Suggestion], sources: Set<SourceID>, since start: Date) {
+        do {
+            if try activityStore.reviewed(found, sources: sources, since: start) { reload() }
+        } catch {
+            log.error("reviewing suggestions failed")
+        }
+    }
+
     /// Forgets the raw activity, the observed log and the suggestions not accepted.
     func clearActivity() {
         do {
@@ -380,16 +426,8 @@ final class AppModel {
     enum IdleChoice { case keep, remove, stopAtIdle }
     func resolveIdle(_ suggestion: Suggestion, _ choice: IdleChoice) {
         perform {
+            if choice != .keep { try store.takeOut(suggestion.interval, resume: choice == .remove) }
             try activityStore.settle(suggestion.id, as: choice == .keep ? .dismissed : .accepted)
-            guard choice != .keep, let running = try store.running(), running.startedAt < suggestion.start else {
-                return
-            }
-            var ended = running
-            ended.endedAt = suggestion.start
-            try store.save(ended)
-            if choice == .remove {
-                try store.start(projectId: running.projectId, title: running.title, at: suggestion.end)
-            }
         }
     }
 
@@ -400,21 +438,25 @@ final class AppModel {
         perform { try store.recordAgentTime(save: save, delete: delete) }
     }
 
-    /// Runs a local edit, then reloads and syncs. False when it failed (the HUD says so).
+    /// Runs a local edit, then reloads and syncs; a session that no longer runs is reported (`sessionEnded`),
+    /// whatever ended it. False when the edit failed (the HUD says so).
     @discardableResult
     private func perform(_ edit: () throws -> Void) -> Bool {
-        defer {
-            reload()
-            kick()
-        }
+        let before = running
+        defer { kick() }
         do {
             try edit()
-            return true
         } catch {
             log.error("local edit failed: \(String(describing: type(of: error)), privacy: .public)")
+            reload()
             showToast(String(localized: "The change couldn’t be saved."), symbol: "exclamationmark.triangle.fill")
             return false
         }
+        reload()
+        if let before, before.id != running?.id, let ended = current(before), ended.endedAt != nil {
+            sessionEnded(ended)
+        }
+        return true
     }
 
     // MARK: Reading the mirror
@@ -457,7 +499,7 @@ final class AppModel {
                 metadata: OAuth.Metadata(
                     issuer: server.absoluteString, authorizationEndpoint: "", tokenEndpoint: "",
                     registrationEndpoint: ""))
-            connection = .online
+            link = .online
         }
     #endif
 
@@ -468,6 +510,7 @@ final class AppModel {
                 if self.running != nil { self.now = .now }
             }
         }
+        ticker.tolerance = 1
         // Common modes: the menu-bar reading keeps moving while a menu or the panel is open.
         RunLoop.main.add(ticker, forMode: .common)
         self.ticker = ticker
@@ -486,7 +529,7 @@ final class AppModel {
             signInError = String(localized: "Enter your Ballast address, like ballast.example.com.")
             return
         }
-        connection = .signingIn
+        isSigningIn = true
         do {
             let metadata = try await OAuth.discover(server, transport: transport)
             guard let issuer = URL(string: metadata.issuer) else { throw OAuth.Failure.notBallast }
@@ -496,7 +539,8 @@ final class AppModel {
                 forgetClientId(for: issuer)
             }
             let account = OAuth.Account(
-                issuer: issuer, server: server, clientId: try await clientId(for: issuer, metadata), metadata: metadata)
+                issuer: issuer, server: OAuth.apiServer(server, issuer: issuer),
+                clientId: try await clientId(for: issuer, metadata), metadata: metadata)
             let pending = OAuth.begin(account)
             pendingSignIn = pending
             #if DEBUG
@@ -508,14 +552,14 @@ final class AppModel {
             #endif
             NSWorkspace.shared.open(pending.url)
         } catch {
-            connection = account == nil ? .signedOut : .expired
+            isSigningIn = false
             signInError = Self.describe(error)
         }
     }
 
     func cancelSignIn() {
         pendingSignIn = nil
-        connection = account == nil ? .signedOut : .expired
+        isSigningIn = false
     }
 
     /// A registration is per server and reused; the server forgets those that never got a token.
@@ -556,6 +600,7 @@ final class AppModel {
         do {
             let tokens = try await OAuth.complete(pending, callback: url, transport: transport)
             let account = pending.account
+            await stopSyncing()
             if store.meta("issuer", as: URL.self) != account.issuer {
                 // Another server: what is mirrored belongs to the previous one. Edits not sent yet stay queued.
                 try store.resetMirror()
@@ -568,44 +613,63 @@ final class AppModel {
             NSApp.activate()
         } catch {
             log.error("sign-in failed: \(String(describing: error), privacy: .public)")
-            connection = account == nil ? .signedOut : .expired
+            isSigningIn = false
             signInError = Self.describe(error)
+            // Stopped for the new sign-in, which failed: the previous one goes on.
+            if engine == nil, let account { connect(account) }
         }
     }
 
     func signOut() async {
         guard let account else { return }
-        let tokens = tokenStore(for: account.issuer)
-        if let current = tokens.load() { await OAuth.revoke(account, current, transport: transport) }
-        tokens.save(nil)
-        engine = nil
-        api = nil
-        loop?.cancel()
-        loop = nil
+        let store = tokenStore(for: account.issuer)
+        let tokens = try? store.load()
+        store.save(nil)
         self.account = nil
+        api = nil
         UserDefaults.standard.removeObject(forKey: "account")
-        connection = .signedOut
-        writesPaused = false
-        try? store.setMeta("accountInfo", AccountInfo?.none)
-        reload()
+        link = .signedOut
+        await stopSyncing()
+        if self.account == nil {
+            writesPaused = false
+            try? self.store.setMeta("accountInfo", AccountInfo?.none)
+            reload()
+        }
+        if let tokens { await OAuth.revoke(account, tokens, transport: transport) }
     }
 
     private func connect(_ account: OAuth.Account) {
         let auth = AuthSession(
             account: account, store: tokenStore(for: account.issuer), transport: transport,
-            onSignedOut: { [weak self] in Task { @MainActor in self?.connection = .expired } })
+            onSignedOut: { [weak self] in Task { @MainActor in if self?.account != nil { self?.link = .expired } } })
         let api = BallastAPI(base: account.server, auth: auth, transport: transport)
         self.api = api
-        engine = SyncEngine(store: store, api: api)
-        connection = .online
+        let engine = SyncEngine(store: store, api: api)
+        self.engine = engine
+        isSigningIn = false
+        link = .online
+        backoff = 5
+        let previous = loop
+        previous?.cancel()
+        let kicks = Kicks()
+        self.kicks = kicks
+        loop = Task { [weak self] in
+            await previous?.value
+            await self?.runLoop(engine, kicks)
+        }
+    }
+
+    /// Ends the loop and waits for its round to stop: nothing it still held is written after that.
+    private func stopSyncing() async {
+        engine = nil
         loop?.cancel()
-        loop = Task { [weak self] in await self?.runLoop() }
+        await loop?.value
     }
 
     // MARK: Sync loop
 
     /// Asks the loop to sync now (after an edit, when the network returns, on wake).
-    func kick() { kicked = true }
+    func kick() { kicks.send() }
 
     /// Tries the writes a read-only workspace held back, now rather than at the next half-hour retry (the app
     /// became active, the panel opened).
@@ -617,49 +681,38 @@ final class AppModel {
         }
     }
 
-    private func runLoop() async {
+    private func runLoop(_ engine: SyncEngine, _ kicks: Kicks) async {
         while !Task.isCancelled {
-            await syncOnce()
+            await syncOnce(engine)
+            if Task.isCancelled || link == .expired || link == .signedOut { return }
             // Waiting writes are retried soon while they go through, with backoff while offline; otherwise (writes
             // paused or held back) poll the feed every minute. A read-only workspace retries its writes every half
             // hour, in the engine.
-            let interval: TimeInterval = isOffline ? backoff : pending > 0 && madeProgress && !writesPaused ? 3 : 60
-            var waited: TimeInterval = 0
-            kicked = false
-            while waited < interval && !kicked && !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(500))
-                waited += 0.5
-            }
-            if connection == .expired || connection == .signedOut { return }
+            await kicks.wait(upTo: isOffline ? backoff : pending > 0 && madeProgress && !writesPaused ? 3 : 60)
         }
     }
 
-    func syncNow() async {
-        await syncOnce()
-    }
-
-    private func syncOnce() async {
-        guard let engine, !isSyncing, connection != .expired else { return }
-        isSyncing = true
-        defer { isSyncing = false }
+    private func syncOnce(_ engine: SyncEngine) async {
+        madeProgress = false
         do {
             let report = try await engine.sync()
-            connection = .online
+            guard !Task.isCancelled else { return }
+            link = .online
             backoff = 5
             madeProgress = report.sent + report.conflicts > 0
             writesPaused = report.writesPaused
-        } catch let error as APIError {
+        } catch {
+            // Signed out or in again: this round says nothing about the server connected now.
+            guard !Task.isCancelled else { return }
             switch error {
-            case .offline, .unavailable:
-                if case .offline = connection {} else { connection = .offline(since: .now) }
+            case APIError.offline, APIError.unavailable:
+                if case .offline = link {} else { link = .offline(since: .now) }
                 backoff = min(backoff * 2, 60)
-            case .signedOut:
-                connection = .expired
+            case APIError.signedOut:
+                link = .expired
             default:
                 log.error("sync failed: \(String(describing: type(of: error)), privacy: .public)")
             }
-        } catch {
-            log.error("sync failed: \(String(describing: type(of: error)), privacy: .public)")
         }
         reload()
     }

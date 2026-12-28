@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@\n\nCheck that the disk isn’t full, then try again. Starting afresh reads your sessions from the server again; the current file is kept beside the new one, with any change not sent yet.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@\n\nVérifiez que le disque n’est pas plein, puis réessayez. Repartir à neuf relit vos sessions depuis le serveur ; le fichier actuel est conservé à côté du nouveau, avec les modifications pas encore envoyées."
+          }
+        }
+      }
+    },
     "%@ (whole client)": {
       "localizations": {
         "fr": {
@@ -408,6 +418,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1h30 relecture Acme"
+          }
+        }
+      }
+    },
+    "A description holds %lld characters at most.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une description contient %lld caractères au maximum."
           }
         }
       }
@@ -838,6 +858,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ballast"
+          }
+        }
+      }
+    },
+    "Ballast can’t open its data on this Mac": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ballast ne peut pas ouvrir ses données sur ce Mac"
           }
         }
       }
@@ -2322,16 +2352,6 @@
         }
       }
     },
-    "Search…": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rechercher…"
-          }
-        }
-      }
-    },
     "Server": {
       "localizations": {
         "fr": {
@@ -2638,6 +2658,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Démarrer un minuteur : %@"
+          }
+        }
+      }
+    },
+    "Start afresh": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repartir à neuf"
           }
         }
       }
@@ -3168,6 +3198,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Essai jusqu’au %@"
+          }
+        }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réessayer"
           }
         }
       }

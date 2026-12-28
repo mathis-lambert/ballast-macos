@@ -58,6 +58,31 @@ struct ActivityPreferences: Codable, Equatable {
 
     // MARK: Storage
 
+    init() {}
+
+    /// A preference missing from what was saved (an earlier version's) takes its default; it never costs the others.
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func read<Value: Decodable>(_ key: CodingKeys, _ path: WritableKeyPath<Self, Value>) throws {
+            if let value = try c.decodeIfPresent(Value.self, forKey: key) { self[keyPath: path] = value }
+        }
+        try read(.sources, \.sources)
+        _folders = try c.decode(Lossy<WorkFolder>.self, forKey: .folders)
+        _rules = try c.decode(Lossy<AttributionRule>.self, forKey: .rules)
+        try read(.exclusions, \.exclusions)
+        pausedUntil = try c.decodeIfPresent(Date.self, forKey: .pausedUntil)
+        _pauses = try c.decode(Lossy<DateInterval>.self, forKey: .pauses)
+        try read(.retentionDays, \.retentionDays)
+        try read(.idleMinutes, \.idleMinutes)
+        try read(.proposesStarts, \.proposesStarts)
+        // Saved without it when set to "Never".
+        untrackedMinutes = try c.decodeIfPresent(Int.self, forKey: .untrackedMinutes)
+        try read(.asksAboutLongTimers, \.asksAboutLongTimers)
+        try read(.describesOnStop, \.describesOnStop)
+        summarizer = try c.decodeIfPresent(SummarizerKind.self, forKey: .summarizer)
+    }
+
     private static let key = "activity.preferences"
 
     /// The saved preferences, else the earlier version's settings: `migrating`, they are saved as preferences

@@ -7,8 +7,6 @@ struct ComboboxOption<ID: Hashable>: Identifiable {
     var dot: Color? = nil
     /// Options with the same section are listed under one header, in the order given.
     var section: String? = nil
-    /// Extra text matched by the search, beyond the title and section.
-    var keywords = ""
 }
 
 /// A select with a search field, after shadcn's combobox: an input-shaped trigger opens a popover where typing
@@ -16,8 +14,8 @@ struct ComboboxOption<ID: Hashable>: Identifiable {
 struct Combobox<ID: Hashable>: View {
     let options: [ComboboxOption<ID>]
     @Binding var selection: ID?
-    var placeholder = String(localized: "Choose…")
-    var searchPrompt = String(localized: "Search…")
+    let placeholder: String
+    let searchPrompt: String
     @State private var open = false
 
     var body: some View {
@@ -140,7 +138,7 @@ struct ComboboxList<ID: Hashable>: View {
     private func matches(_ option: ComboboxOption<ID>) -> Bool {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return true }
-        return [option.title, option.section ?? "", option.keywords]
+        return [option.title, option.section ?? ""]
             .contains { $0.range(of: trimmed, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
     private func move(_ delta: Int, count: Int) {

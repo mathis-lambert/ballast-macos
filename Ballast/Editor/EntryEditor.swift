@@ -15,8 +15,10 @@ struct EntryEditorRequest: Identifiable {
     /// A new session that opens as a running timer (from `start`).
     var running = false
 
-    init(entry: TimeEntry? = nil, projectId: UUID? = nil) {
+    /// `title` replaces the session's in the form (a proposed description).
+    init(entry: TimeEntry? = nil, projectId: UUID? = nil, title: String? = nil) {
         self.entry = entry
+        self.title = title
         self.projectId = projectId
     }
 
@@ -57,7 +59,7 @@ struct EntryEditor: View {
         let projectId = request.entry?.projectId ?? request.projectId ?? model.nextTimerProject
         editsRunningEntry = request.entry?.isRunning ?? false
         readOnly = request.entry?.isHeld ?? false
-        _title = State(initialValue: request.entry?.title ?? request.title ?? "")
+        _title = State(initialValue: request.title ?? request.entry?.title ?? "")
         _projectId = State(initialValue: projectId)
         let start = request.entry?.startedAt ?? request.start ?? .now.addingTimeInterval(-3600)
         _start = State(initialValue: start)
@@ -165,18 +167,25 @@ struct EntryEditor: View {
     private func save() {
         guard let projectId else { return }
         let ended = running ? nil : end
-        if let problem = model.problem(start: start, end: ended) {
-            validation = problem
-            return
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var entry = TimeEntry(
+            projectId: projectId, title: title, startedAt: start, endedAt: ended, billable: billable)
+        if let opened = request.entry, var current = model.current(opened) {
+            // The session may have changed since the form opened (its timer stopped, say): only what was edited here
+            // changes.
+            if projectId != opened.projectId { current.projectId = projectId }
+            if title != opened.title { current.title = title }
+            if start != opened.startedAt { current.startedAt = start }
+            if ended != opened.endedAt { current.endedAt = ended }
+            if billable != opened.billable { current.billable = billable }
+            entry = current
         }
-        var entry = request.entry ?? TimeEntry(projectId: projectId, startedAt: start)
-        entry.projectId = projectId
-        entry.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        entry.startedAt = start
-        entry.endedAt = ended
-        entry.billable = billable
+        validation =
+            title.utf16.count > TimeEntry.titleLimit
+            ? String(localized: "A description holds \(TimeEntry.titleLimit) characters at most.")
+            : model.problem(start: entry.startedAt, end: entry.endedAt)
+        guard validation == nil else { return }
         model.record(entry, isNew: request.entry == nil, suggestion: request.suggestion, announce: true)
-        validation = nil
         done()
     }
 }

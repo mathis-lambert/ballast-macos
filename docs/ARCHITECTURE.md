@@ -54,7 +54,10 @@ is unreachable it retries with a backoff up to a minute.
    402 (`code: "plan_required"`), or an account that isn't `writable`, pauses writes. Nothing is dropped; the panel
    says access ended and links to the account's settings; writes are tried again every 30 minutes and when the app
    becomes active (or the panel opens). A 401, 403 or 408 on a write keeps the operation too; only a refusal about
-   the session itself (400, 404, 422…) settles it, with this Mac's version kept in replaced versions.
+   the session itself (400, 404, 422…) settles it, with this Mac's version kept in replaced versions. A 404 that
+   isn't Ballast's own answer (no problem JSON: a proxy during a deploy) counts as unreachable. An operation is
+   counted as attempted before it is sent: deleting a session whose first write may have reached the server queues a
+   delete instead of forgetting it.
 2. **Pull**: `GET /time/changes?since=<cursor>` pages through what changed since the last round (projects, sessions,
    tombstones). Sessions with queued operations keep their local state until the outbox settles them.
 3. Clients are refreshed and cached for offline reading.
@@ -102,7 +105,9 @@ commit, a meeting) carries an `occurrence`, from which Review builds suggestion 
 format. Events from excluded apps and sites (password managers, banks, Messages, Mail by default) are dropped; the
 engine sees the rest at once, and they are stored a few seconds later in one transaction in `activityEvent`
 (upserted by key, written only when they changed; the database uses write-ahead logging), then purged after the
-retention (7, 14 or 30 days). A pause stops every source.
+retention (7, 14 or 30 days). A pause stops every source; those that read after the fact (commits, meetings, agent
+logs) skip what happened during one. A source that stops hands over the stretch in front first, and quitting stores
+everything read. Web browsers are left to Browser tabs, which knows the site: Window titles never reads them.
 
 `ActivityStore` owns the `activityEvent`, `suggestion` and `observation` tables. The last two were created by
 `LocalStore`'s first migration, which has shipped and can't change; from `activity-v1` on only `ActivityStore`'s
@@ -129,19 +134,22 @@ events"); clearing it also deletes the raw events and the pending suggestions.
   client name follows too), else opens the session form on a timer running since then.
 - **Untracked**: 45 minutes of work (configurable, or off) without a timer: "Working 45 min without a timer". Its
   Start uses the project with the most evidence, else opens the session form on a timer running since then.
-- **Idle** while a timer runs (time away ≥ 10 minutes, configurable): keep, remove the time away, or stop then.
+- **Idle** while a timer runs (time away ≥ 10 minutes, configurable): keep, remove the time away, or stop then. The
+  answer applies to the session that covered the time away, even one stopped since (`LocalStore.takeOut`).
 - **Agents**: an agent working alone (`agent`) proposes nothing; your requests and approvals in its sessions
   (`prompt`) count like any other work. A stretch is the agent's steps less than 5 minutes apart, from the request
   that set it going; the next request ends it. The panel shows today's time per agent under the totals ("Claude
   Code · 2h 10 alone"): stretches merged across sessions running side by side (`AgentTime`, so the same minute
   never counts twice), minus your windows. Stretches overlapping a stopped session reach its description's timeline.
+- A file changed or a commit made more than two minutes after the last input (an agent or a tool at work while you
+  are away) proposes nothing.
 - Activity read late (more than 10 minutes old when it arrives: a log, a history) proposes nothing.
 - **Long timer** (off by default): across the working-day boundary, or longer than four hours and twice the median.
 - "Not now" holds a family back for two hours; a stopped timer holds its project's family for thirty minutes.
 
 `Review` also proposes calendar events (timed, 15 minutes or more, over) and commit runs (less than 90 minutes apart,
 from 30 minutes before the first commit) that no session covers, keyed by what was observed so a dismissed one never
-comes back. Commits attributed to a whole client go to the client's project named in the subject, else its usual
+comes back. A pending one that Review no longer finds (a session covers it, a later commit replaced it) is withdrawn. Commits attributed to a whole client go to the client's project named in the subject, else its usual
 project (`ProjectCatalog`, the same answer a Start gives). It runs when a meeting or a commit was recorded or a timer stopped (at most every 15 minutes), and at
 least hourly. The idle and long-timer suggestions come from the engine with their keys; the app only words them. Proposals
 show in the panel and the palette, and as notifications (with Start / Not now) while both are closed.
@@ -193,7 +201,8 @@ session an agent logged itself (MCP), one another Mac recorded, one a statement 
 window only counts as covered, whatever its project, so its time is never recorded twice. Sessions are read by
 overlap, so a run across the window's start is seen. A recorded stretch keeps its project when it grows, even if the
 client's usual project changed since; where your own work now covers it, it shrinks, splits or goes (unless a
-statement holds it). A session no piece overlaps is otherwise never touched. Titles are the agents' names only. Your totals,
+statement holds it). A session no piece overlaps is otherwise never touched. One you delete or change is yours from
+then on: its time is kept in `agentSettled` for 30 days and counts as covered, so it is never recorded again. Titles are the agents' names only. Your totals,
 Continue and the activity rules read only your own work (`LocalStore.entries(in:kind:)` defaults to `.work`).
 
 Statements are read-only here: each sync stores `GET /statements` and `GET /time/unbilled`, and `BillingTodo.list`

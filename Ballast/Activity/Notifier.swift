@@ -24,6 +24,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// A notification answered: its identifier and the action taken.
     var answered: (String, Action) -> Void = { _, _ in }
     private let center = UNUserNotificationCenter.current()
+    /// Posts and removals run one after the other: a removal never overtakes the post it takes back.
+    private var last: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -52,7 +54,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Posts or replaces the notification `id`; asks for permission the first time.
     func post(_ id: String, _ category: Category, title: String, body: String) {
-        Task {
+        enqueue { [center] in
             if await Permissions.status(.notifications) == .notDetermined {
                 await Permissions.request(.notifications)
             }
@@ -66,8 +68,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func remove(_ id: String) {
-        center.removeDeliveredNotifications(withIdentifiers: [id])
-        center.removePendingNotificationRequests(withIdentifiers: [id])
+        enqueue { [center] in
+            center.removeDeliveredNotifications(withIdentifiers: [id])
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+        }
+    }
+
+    private func enqueue(_ work: @escaping @MainActor () async -> Void) {
+        last = Task { [last] in
+            await last?.value
+            await work()
+        }
     }
 
     nonisolated func userNotificationCenter(

@@ -11,8 +11,6 @@ final class PaletteWindow {
     private var monitor: Any?
     private var controller: PaletteController?
     private static let radius: CGFloat = 18
-    /// Room around the palette for its ring; the shadow is the window's own.
-
     private var model: AppModel?
     private var activity: ActivityCenter?
 

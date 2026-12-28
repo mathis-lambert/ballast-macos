@@ -64,7 +64,8 @@ final class ActivityCenter {
     @ObservationIgnored private var engine: ActivityEngine
     /// The folders and rules as the engine reads them, rebuilt when they change, not per event.
     @ObservationIgnored private var attribution: Attribution
-    @ObservationIgnored private var tasks: [SourceID: Task<Void, Never>] = [:]
+    /// The sources reading now, each with the task that takes its events in.
+    @ObservationIgnored private var reading: [(source: any ActivitySource, task: Task<Void, Never>)] = []
     @ObservationIgnored private var heartbeat: Heartbeat?
     /// Events waiting to be stored together, a few seconds at most.
     @ObservationIgnored private var unsaved: [ActivityEvent] = []
@@ -108,7 +109,7 @@ final class ActivityCenter {
         guard next != preferences else { return }
         let restart =
             next.sources != preferences.sources || next.folders != preferences.folders
-            || next.exclusions != preferences.exclusions || next.isPaused() != preferences.isPaused()
+            || next.exclusions != preferences.exclusions || next.pausedUntil != preferences.pausedUntil
         let added = next.sources.subtracting(preferences.sources)
         preferences = next
         attribution = preferences.attribution
@@ -147,18 +148,36 @@ final class ActivityCenter {
 
     /// Starts the sources that are on (stopping the others), each in its own task; reads nothing while paused.
     private func restartSources() {
-        for task in tasks.values { task.cancel() }
-        tasks = [:]
+        stopSources()
         guard live, !preferences.isPaused() else { return }
         let context = preferences.context
         for entry in registry.entries where preferences.sources.contains(entry.id) {
-            let stream = entry.make(context).start()
-            tasks[entry.id] = Task { [weak self] in
-                for await event in stream {
-                    self?.consume(event)
-                }
+            let source = entry.make(context)
+            let stream = source.start()
+            let task = Task { [weak self] in
+                for await event in stream { self?.consume(event) }
             }
+            reading.append((source, task))
         }
+    }
+
+    /// Stops the sources; what they still held is taken in soon after (`discarding`: dropped). Returns the tasks
+    /// that take it in.
+    @discardableResult
+    private func stopSources(discarding: Bool = false) -> [Task<Void, Never>] {
+        let stopping = reading
+        reading = []
+        for (source, task) in stopping {
+            if discarding { task.cancel() }
+            source.stop()
+        }
+        return stopping.map(\.task)
+    }
+
+    /// The app is quitting: stops the sources and stores everything they read.
+    func finish() async {
+        for task in stopSources() { await task.value }
+        save()
     }
 
     /// The engine sees each event at once; the store gets them a few seconds later, together.
@@ -168,6 +187,8 @@ final class ActivityCenter {
         if unsaved.count == 1 { flush?.set(at: .now.addingTimeInterval(5), tolerance: 5) }
         counts[event.source, default: 0] += 1
         if event.kind == .meeting || event.kind == .commit { reviewIsDue = true }
+        // What a source hands over as a pause stops it is from before: stored, but nothing is proposed.
+        guard !preferences.isPaused() else { return }
         handle(engine.ingest(event, context: context, now: .now))
     }
 
@@ -185,7 +206,7 @@ final class ActivityCenter {
         let catalog = model.catalog
         return .init(
             running: model.running, attribution: attribution, history: model.recent, day: model.workingDay,
-            clientOf: { catalog.client(ofProject: $0) })
+            lastInput: Input.lastInput(), clientOf: { catalog.client(ofProject: $0) })
     }
 
     /// Every minute: the rules that depend on time, the end of a pause, then rarer chores.
@@ -250,10 +271,10 @@ final class ActivityCenter {
 
     private var isOnScreen: Bool { panelVisible || PaletteWindow.shared.isVisible }
 
-    /// The project a prompt starts: its own; for a whole client, the client's usual one (`ProjectCatalog`);
-    /// without either, the one a new timer would start on.
+    /// The project a prompt starts: its own, or a whole client's usual one (`ProjectCatalog`); nil when there is
+    /// none to infer.
     func project(of prompt: ActivityPrompt) -> UUID? {
-        prompt.proposal.target.flatMap(model.catalog.project(for:)) ?? model.nextTimerProject
+        prompt.proposal.target.flatMap(model.catalog.project(for:))
     }
 
     /// "Activity in Hybird since 14:05", "Activity in Hybird · Ellie since 14:05", "Working 45 min without a
@@ -333,16 +354,16 @@ final class ActivityCenter {
         let window = DateInterval(start: .now.addingTimeInterval(-ActivityEngine.lookback), end: .now)
         guard
             let events = try? store.events(in: window, kinds: [.meeting, .commit])
-                .filter({ preferences.sources.contains($0.source) }), !events.isEmpty,
+                .filter({ preferences.sources.contains($0.source) }),
             let entries = try? model.store.entries(
                 in: DateInterval(start: window.start.addingTimeInterval(-86_400), end: window.end))
         else { return }
         let found = Review.uncovered(events, entries: entries, attribution: attribution, catalog: model.catalog)
-        model.propose(
+        model.reviewed(
             found.map { work in
                 let words = registry.entry(work.source)?.words(for: work) ?? (title: work.title, detail: "")
                 return work.suggestion(title: words.title, detail: words.detail)
-            })
+            }, sources: preferences.sources, since: window.start)
     }
 
     // MARK: Observed log and what was recorded
@@ -396,21 +417,21 @@ final class ActivityCenter {
         guard let events = try? store.events(in: window, kinds: [.agent, .prompt]),
             let yours = try? model.store.entries(overlapping: window),
             let existing = try? model.store.entries(overlapping: window, kind: .agent),
-            let recordedHere = try? model.store.agentEntriesRecordedHere()
+            let recordedHere = try? model.store.agentEntriesRecordedHere(),
+            let settled = try? model.store.agentTimeSettled()
         else { return }
         let catalog = model.catalog
         let attribution = attribution
-        let yourTime = yours.map { DateInterval(start: $0.startedAt, end: max($0.startedAt, $0.endedAt ?? .now)) }
+        let yourTime = yours.map { $0.interval() }
         let pieces = AgentTime.pieces(
             events.filter { $0.source == .agentSessions }, in: window, yours: yourTime,
-            settled: .now.addingTimeInterval(-5 * 60)
+            settled: .now.addingTimeInterval(-AgentTime.stretchGap)
         ) { event in
-            // The server refuses sessions on archived projects: their time stays on this Mac.
             attribution.target(for: event).flatMap(catalog.project(for:))
-                .flatMap { id in catalog.projects.contains { $0.id == id && !$0.archived } ? id : nil }
         }
         let plan = AgentTime.reconcile(
-            pieces, existing: existing, recordedHere: recordedHere, yours: yourTime, window: window)
+            pieces, existing: existing, recordedHere: recordedHere, settled: settled, yours: yourTime,
+            window: window)
         model.recordAgentTime(save: plan.save, delete: plan.delete)
     }
 
@@ -426,13 +447,11 @@ final class ActivityCenter {
         calendar.timeZone = model.timeZone
         guard calendar.component(.hour, from: .now) >= 9 else { return }
         let defaults = UserDefaults.standard
-        var announced = Set(defaults.stringArray(forKey: "announcedMonths") ?? [])
-        let thisMonth = String(model.workingDay.day(of: .now).prefix(7))
-        for todo in model.billing {
+        let announced = defaults.stringArray(forKey: "announcedMonths") ?? []
+        let due = BillingTodo.announcing(model.billing, announced: announced, today: model.workingDay.day(of: .now))
+        if due.announced != announced { defaults.set(due.announced, forKey: "announcedMonths") }
+        for todo in due.new {
             guard case .prepare(_, let client, let month, let hours) = todo else { continue }
-            let key = month == nil ? "\(todo.id).\(thisMonth)" : todo.id
-            guard !announced.contains(key) else { continue }
-            announced.insert(key)
             let duration = Display.duration(Display.seconds(hours: hours))
             notifier.post(
                 Self.billingNotification + todo.id, .billing,
@@ -448,13 +467,12 @@ final class ActivityCenter {
                             "\(duration) no statement holds yet. Prepare it and hand it to your billing tool."
                     ))
         }
-        // An Array, not the slice `suffix` returns: UserDefaults raises on anything but a property list.
-        defaults.set(Array(announced.sorted().suffix(50)), forKey: "announcedMonths")
     }
 
     /// Forgets the raw events, the observed log and every suggestion not accepted; sources that read logs
     /// after the fact forget where they stopped and read only what comes next.
     func clear() {
+        stopSources(discarding: true)
         unsaved = []
         counts = [:]
         observations = []
@@ -552,18 +570,17 @@ final class ActivityCenter {
     func accept(_ review: DescriptionReview, title: String) {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         skip()
-        guard !title.isEmpty, let current = try? model.store.entry(review.entry.id), current.deletedAt == nil,
-            !current.isHeld
-        else { return }
+        guard !title.isEmpty, let current = model.current(review.entry), !current.isHeld else { return }
         model.rename(current, title)
     }
 
     /// Opens the session form with the proposal in it.
     func edit(_ review: DescriptionReview) {
         skip()
-        guard var current = try? model.store.entry(review.entry.id), current.deletedAt == nil else { return }
-        if case .ready(let summary, _) = review.state { current.title = summary.title }
-        model.edit(current)
+        guard let current = model.current(review.entry) else { return }
+        var title: String?
+        if case .ready(let summary, _) = review.state { title = summary.title }
+        model.edit(current, title: title)
     }
 
     /// Drops the proposed description.
