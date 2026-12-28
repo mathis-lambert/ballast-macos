@@ -63,14 +63,14 @@ public struct QuickEntry: Sendable, Equatable {
     /// "1h30", "1h", "90m", "45min", "1.5h", "1,5h", "1:30".
     static func parseDuration(_ word: String) -> TimeInterval? {
         let w = word.lowercased()
-        if let m = w.wholeMatch(of: /(\d{1,2})h(\d{1,2})?(m|min)?/) {
+        if let m = w.wholeMatch(of: /([0-9]{1,2})h([0-9]{1,2})?(m|min)?/) {
             return Double(Int(m.1)! * 3600 + (m.2.flatMap { Int($0) } ?? 0) * 60)
         }
-        if let m = w.wholeMatch(of: /(\d{1,3})(m|min|mn)/) { return Double(Int(m.1)! * 60) }
-        if let m = w.wholeMatch(of: /(\d{1,2})[.,](\d{1,2})h/) {
+        if let m = w.wholeMatch(of: /([0-9]{1,3})(m|min|mn)/) { return Double(Int(m.1)! * 60) }
+        if let m = w.wholeMatch(of: /([0-9]{1,2})[.,]([0-9]{1,2})h/) {
             return (Double("\(m.1).\(m.2)") ?? 0) * 3600
         }
-        if let m = w.wholeMatch(of: /(\d{1,2}):(\d{2})/) { return Double(Int(m.1)! * 3600 + Int(m.2)! * 60) }
+        if let m = w.wholeMatch(of: /([0-9]{1,2}):([0-9]{2})/) { return Double(Int(m.1)! * 3600 + Int(m.2)! * 60) }
         return nil
     }
 
@@ -85,7 +85,7 @@ public struct QuickEntry: Sendable, Equatable {
     }
 
     static func clock(_ s: String) -> Int? {
-        if let m = s.wholeMatch(of: /(\d{1,2})(?:[h:](\d{2})?)?/) {
+        if let m = s.wholeMatch(of: /([0-9]{1,2})(?:[h:]([0-9]{2})?)?/) {
             let h = Int(m.1)!
             let min = m.2.flatMap { Int($0) } ?? 0
             guard h < 24, min < 60 else { return nil }

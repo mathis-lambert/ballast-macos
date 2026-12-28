@@ -47,7 +47,7 @@ public enum EntryKind: String, Codable, Sendable, Hashable {
     case work, agent
 }
 
-/// A session, as the server stores it. Locally it is mirrored with its sync state (`LocalEntry`).
+/// A session, as the server stores it. `LocalStore` mirrors it.
 public struct TimeEntry: Codable, Sendable, Hashable, Identifiable {
     public var id: UUID
     public var projectId: UUID
@@ -84,6 +84,17 @@ public struct TimeEntry: Codable, Sendable, Hashable, Identifiable {
         self.updatedAt = updatedAt
     }
 
+    /// The longest description the server takes, in UTF-16 units.
+    public static let titleLimit = 300
+
+    /// `title`, cut where the server would refuse the session.
+    static func fittingTitle(_ title: String) -> String {
+        guard title.utf16.count > titleLimit else { return title }
+        var cut = String(title.prefix(titleLimit))
+        while cut.utf16.count > titleLimit { cut.removeLast() }
+        return cut
+    }
+
     public var isRunning: Bool { endedAt == nil && deletedAt == nil }
     /// In a statement. Only a statement handed off freezes it, but a draft's lines were drawn from it, so the app
     /// treats every held session as read-only (change it on the web, where the draft is) and lets the server decide.
@@ -91,6 +102,11 @@ public struct TimeEntry: Codable, Sendable, Hashable, Identifiable {
 
     public func seconds(at now: Date = .now) -> TimeInterval {
         max(0, (endedAt ?? now).timeIntervalSince(startedAt))
+    }
+
+    /// From its start to its end, or to `now` while it runs.
+    public func interval(at now: Date = .now) -> DateInterval {
+        DateInterval(start: startedAt, end: max(startedAt, endedAt ?? now))
     }
 
     /// The fields a client may write (`timeEntryInput` on the server).
@@ -207,22 +223,6 @@ public struct Unbilled: Codable, Sendable, Hashable, Identifiable {
         self.sessions = sessions
         self.from = from
         self.to = to
-    }
-}
-
-/// The body of `POST /statements`: a draft of the client's unbilled sessions in the period.
-public struct StatementRequest: Codable, Sendable, Hashable {
-    public var clientId: UUID
-    public var from: String
-    public var to: String
-    /// Word the lines with the server's language model (when it has one).
-    public var describe: Bool
-
-    public init(clientId: UUID, from: String, to: String, describe: Bool = true) {
-        self.clientId = clientId
-        self.from = from
-        self.to = to
-        self.describe = describe
     }
 }
 

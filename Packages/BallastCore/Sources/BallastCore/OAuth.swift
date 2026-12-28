@@ -77,7 +77,6 @@ public enum OAuth {
 
     public enum Failure: Error, Equatable, Sendable {
         case notBallast
-        case insecureServer
         case registrationRefused(String)
         case denied(String)
         case stateMismatch
@@ -118,9 +117,25 @@ public enum OAuth {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await BallastAPI.perform(request, transport)
         guard response.statusCode == 200, let metadata = try? JSONDecoder().decode(Metadata.self, from: data),
-            URL(string: metadata.issuer) != nil
+            isTrustworthy(metadata)
         else { throw Failure.notBallast }
         return metadata
+    }
+
+    /// Every endpoint is on the issuer's own origin, over https (http on loopback): a server can't name another's
+    /// sign-in page and collect the code itself.
+    static func isTrustworthy(_ metadata: Metadata) -> Bool {
+        guard let issuer = serverURL(from: metadata.issuer) else { return false }
+        return [
+            metadata.authorizationEndpoint, metadata.tokenEndpoint, metadata.registrationEndpoint,
+            metadata.revocationEndpoint,
+        ].compactMap { $0 }.allSatisfy { URL(string: $0) != nil && serverURL(from: $0) == issuer }
+    }
+
+    /// Where API requests go: the issuer the tokens are for, so a server that only claims it never receives them.
+    /// A server on this Mac keeps its address (its public URL may be another).
+    public static func apiServer(_ server: URL, issuer: URL) -> URL {
+        server.host().map(isLoopback) == true ? server : issuer
     }
 
     /// Dynamic client registration (RFC 7591). The server forgets registrations that never get a token.
@@ -215,7 +230,9 @@ public enum OAuth {
             }
         }
         guard response.statusCode == 200, let answer = try? JSONDecoder().decode(Answer.self, from: data) else {
-            throw Failure.tokenRefused(oauthError(data))
+            // Only an OAuth error is the server's refusal; anything else is a proxy's, while the server restarts.
+            let reason = oauthError(data)
+            throw reason.isEmpty ? APIError.unavailable(status: response.statusCode) : Failure.tokenRefused(reason)
         }
         return Tokens(
             accessToken: answer.accessToken, refreshToken: answer.refreshToken,
@@ -263,7 +280,8 @@ public enum OAuth {
 
 /// Where the tokens live: the Keychain in the app, memory in tests.
 public protocol TokenStore: Sendable {
-    func load() -> OAuth.Tokens?
+    /// Nil when there are none; throws when they can't be read now (a locked Keychain), which isn't signed out.
+    func load() throws -> OAuth.Tokens?
     func save(_ tokens: OAuth.Tokens?)
 }
 
@@ -288,7 +306,9 @@ public actor AuthSession {
     }
 
     public func accessToken(forceRefresh: Bool = false) async throws -> String {
-        guard let tokens = store.load() else { throw APIError.signedOut }
+        let stored: OAuth.Tokens?
+        do { stored = try store.load() } catch { throw APIError.offline }
+        guard let tokens = stored else { throw APIError.signedOut }
         if !forceRefresh && tokens.expiresAt > Date.now.addingTimeInterval(60) { return tokens.accessToken }
         return try await refreshed(from: tokens).accessToken
     }
@@ -298,11 +318,14 @@ public actor AuthSession {
         let task = Task { [account, transport, store] in
             do {
                 let fresh = try await OAuth.refresh(account, tokens, transport: transport)
+                // Signed out (or in again) meanwhile: these tokens are nobody's now.
+                guard try store.load() == tokens else { throw CancellationError() }
                 store.save(fresh)
                 return fresh
             } catch let error as APIError {
                 throw error
             } catch {
+                guard try store.load() == tokens else { throw CancellationError() }
                 store.save(nil)
                 throw APIError.signedOut
             }

@@ -36,6 +36,21 @@ public enum BillingTodo: Sendable, Hashable, Identifiable {
         return drafts.map(BillingTodo.review) + prepare
     }
 
+    /// The todos to announce now, once per client and month (once a month for time over several months), and what
+    /// was announced to remember: the keys still due, then the last 50 others, in the order they came.
+    public static func announcing(_ todos: [BillingTodo], announced: [String], today: String)
+        -> (new: [BillingTodo], announced: [String])
+    {
+        let due = todos.compactMap { todo -> (key: String, todo: BillingTodo)? in
+            guard case .prepare(_, _, let month, _) = todo else { return nil }
+            return (month == nil ? "\(todo.id).\(today.prefix(7))" : todo.id, todo)
+        }
+        let new = due.filter { !announced.contains($0.key) }
+        let past = announced.filter { key in !due.contains { $0.key == key } }
+        let kept = Set(past.suffix(50) + due.map(\.key))
+        return (new.map(\.todo), (announced + new.map(\.key)).filter(kept.contains))
+    }
+
     /// "2026-11" → the month's first day, for formatting its name.
     public static func firstDay(of month: String) -> Date? {
         var calendar = Calendar(identifier: .gregorian)
